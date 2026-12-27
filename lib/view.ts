@@ -127,3 +127,12 @@ export function describeEvent(type: string, detail: Record<string, unknown>): Ev
   if (status) return { stage: "written", tone: status.tone, label: `${action}: ${status.label.toLowerCase()}`, note: detail.tms ? showTms(detail.action, detail.tms) : detail.error ? String(detail.error) : undefined };
   return { stage: "case", tone: "neutral", label: words(type) };
 }
+
+const HIDDEN: Record<string, string> = { ADDR: "address", LMK: "landmark", PIN: "pincode", PHONE: "phone", NAME: "name", NUM: "number", EMAIL: "email" };
+/** Turns placeholders such as <ADDR_1> into words. */
+export const showMasked = (text: string) => text.replace(/<([A-Z]+)_\d+>/g, (whole, kind: string) => (HIDDEN[kind] ? `[${HIDDEN[kind]} hidden]` : whole));
+
+export function showMinutes(minutes: number): string {
+  if (minutes < 1) return `${Math.max(1, Math.round(minutes * 60))} s`;
+  return minutes < 90 ? `${Math.round(minutes)} min` : `${(minutes / 60).toFixed(1)} h`;
+}

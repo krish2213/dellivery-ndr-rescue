@@ -23,6 +23,6 @@ export function decrypt(sealed: string): string {
 }
 
 /** Keyed hash, so stored hashes of phones or API keys cannot be looked up without our secret. */
-export function keyedHash(purpose: "tms-key" | "customer", value: string): string {
+export function keyedHash(purpose: "tms-key" | "customer" | "ops-session" | "visitor", value: string): string {
   return createHmac("sha256", masterKey()).update(`${purpose}:${value}`).digest("hex");
 }
