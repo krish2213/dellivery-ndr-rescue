@@ -5,7 +5,7 @@ import { INTENTS, LANGUAGES, type DayRef, type Intent, type Understanding } from
 const DAYS = ["none", "today", "tomorrow", "day_after_tomorrow", "in_3_days", "later_than_3_days", "past",
   "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "date"] as const;
 const SLOTS = ["none", "morning", "afternoon", "evening"] as const;
-const PROMPT_VERSION = "1";
+const PROMPT_VERSION = "2";
 
 const SCHEMA = {
   type: "object",
@@ -42,10 +42,10 @@ intents (all that apply, may be empty):
 day: the final day wanted for delivery, after any change of mind. kal/कल/நாளை/naalai = tomorrow; parso/परसों/நாளை மறுநாள் = day_after_tomorrow. "kal koi nahi aaya" is a complaint: none. A calendar date = date, with day_of_month and month (0 if not said). Otherwise use 0 for both numbers. "today" in a question about something else = none.
 slot: morning (before 12), afternoon (12 to 4), evening (after 4, also night), else none. "5 baje" = evening.
 abusive: true only for insults or swearing.
-reply: only for question or off_topic, otherwise "". One or two short, warm sentences in the customer's language and script, using only the facts given. For off_topic, politely say you can only help with this delivery. Never mention refunds, discounts, free things, guarantees, clock times, phone numbers or links. Never say something was booked, changed or done. If the facts do not answer it, say our team can check. Do not ask a question; we add our own.`;
+reply: only for question or off_topic, otherwise "". One or two short sentences in the customer's language and script, using only the facts given. Follow the tone in the facts: warm is friendly, formal is polite and plain. For off_topic, politely say you can only help with this delivery. Never mention refunds, discounts, free things, guarantees, clock times, phone numbers or links. Never say something was booked, changed or done. If the facts do not answer it, say our team can check. Do not ask a question; we add our own.`;
 
 /** What the AI may know. Never put names, phones or addresses here. */
-export type LlmContext = { brand: string; item: string; codAmount: number | null; payment: string; status: string; pendingQuestion: string };
+export type LlmContext = { brand: string; item: string; codAmount: number | null; payment: string; status: string; pendingQuestion: string; tone?: string };
 
 type Answer = { text: string; tokensIn: number; tokensOut: number };
 export type Provider = {

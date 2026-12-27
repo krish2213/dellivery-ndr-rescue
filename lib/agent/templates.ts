@@ -2,13 +2,15 @@ import type { Slot } from "../writes/actions.ts";
 import { weekdayOf, type DateIssue } from "./dates.ts";
 import type { Language } from "./types.ts";
 
-type Opener = "missed" | "later" | "no_cash" | "address" | "landmark" | "pincode" | "not_ordered" | "refused";
+export type Opener = "missed" | "later" | "no_cash" | "address" | "landmark" | "pincode" | "not_ordered" | "refused";
 
 type Strings = {
   weekdays: string[];
   months: string[];
   slots: Record<Slot, string>;
   hello: (brand: string, item: string) => string;
+  /** Added to the opener of brands with a warm tone. */
+  warm: string;
   reminder: (brand: string, item: string) => string;
   opener: Record<Opener, string>;
   secondTry: string;
@@ -55,6 +57,7 @@ export const STRINGS: Record<Language, Strings> = {
     weekdays: EN_WEEKDAYS, months: EN_MONTHS,
     slots: { morning: "morning", afternoon: "afternoon", evening: "evening" },
     hello: (brand, item) => `Hello, this is Dellivery's automated assistant about your ${brand} order (${item}).`,
+    warm: "Sorry about the trouble with this delivery.",
     reminder: (brand, item) => `A short reminder about your ${brand} order (${item}).`,
     opener: {
       missed: "We tried to deliver it but missed you. Which day and slot suit you: morning, afternoon or evening?",
@@ -109,6 +112,7 @@ export const STRINGS: Record<Language, Strings> = {
     weekdays: EN_WEEKDAYS, months: EN_MONTHS,
     slots: { morning: "subah", afternoon: "dopahar", evening: "shaam" },
     hello: (brand, item) => `Namaste, main Dellivery ka automated assistant hoon, aapke ${brand} order (${item}) ke baare mein.`,
+    warm: "Is delivery mein hui pareshani ke liye maaf kijiye.",
     reminder: (brand, item) => `Aapke ${brand} order (${item}) ke baare mein ek chhota sa reminder.`,
     opener: {
       missed: "Hum delivery ke liye aaye the, par aap mile nahi. Kaun sa din aur time theek rahega: subah, dopahar ya shaam?",
@@ -164,6 +168,7 @@ export const STRINGS: Record<Language, Strings> = {
     months: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
     slots: { morning: "सुबह", afternoon: "दोपहर", evening: "शाम" },
     hello: (brand, item) => `नमस्ते, मैं Dellivery का ऑटोमेटेड असिस्टेंट हूँ, आपके ${brand} ऑर्डर (${item}) के बारे में।`,
+    warm: "इस डिलीवरी में हुई परेशानी के लिए माफ़ कीजिए।",
     reminder: (brand, item) => `आपके ${brand} ऑर्डर (${item}) के बारे में एक छोटा सा रिमाइंडर।`,
     opener: {
       missed: "हम डिलीवरी के लिए आए थे, पर आप मिले नहीं। कौन सा दिन और समय ठीक रहेगा: सुबह, दोपहर या शाम?",
@@ -219,6 +224,7 @@ export const STRINGS: Record<Language, Strings> = {
     months: ["ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"],
     slots: { morning: "காலை", afternoon: "மதியம்", evening: "மாலை" },
     hello: (brand, item) => `வணக்கம், நான் Dellivery-இன் தானியங்கி உதவியாளர். உங்கள் ${brand} ஆர்டர் (${item}) பற்றி தொடர்பு கொள்கிறேன்.`,
+    warm: "இந்த டெலிவரியில் ஏற்பட்ட சிரமத்திற்கு மன்னிக்கவும்.",
     reminder: (brand, item) => `உங்கள் ${brand} ஆர்டர் (${item}) பற்றி ஒரு சிறிய நினைவூட்டல்.`,
     opener: {
       missed: "டெலிவரிக்கு வந்தோம், ஆனால் உங்களைச் சந்திக்க முடியவில்லை. எந்த நாள், எந்த நேரம் வசதி: காலை, மதியம் அல்லது மாலை?",
@@ -273,6 +279,7 @@ export const STRINGS: Record<Language, Strings> = {
     weekdays: EN_WEEKDAYS, months: EN_MONTHS,
     slots: { morning: "kaalai", afternoon: "madhiyam", evening: "maalai" },
     hello: (brand, item) => `Vanakkam, naan Dellivery-oda automated assistant. Unga ${brand} order (${item}) pathi pesuren.`,
+    warm: "Indha delivery-la vandha siramathukku mannikavum.",
     reminder: (brand, item) => `Unga ${brand} order (${item}) pathi oru chinna reminder.`,
     opener: {
       missed: "Delivery-ku vandhom, aana ungala meet panna mudiyala. Endha naal, endha neram vasadhi: kaalai, madhiyam illa maalai?",

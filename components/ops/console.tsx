@@ -7,6 +7,7 @@ import type { CaseDetail, CaseList as ListData } from "@/lib/console";
 import { BrandMark } from "../brand-mark";
 import { buttonClass, Empty, ErrorNote, ICON, IconButton, Skeletons } from "../ui";
 import { send, usePoll } from "../use-poll";
+import { BrandRules } from "./brand-rules";
 import { CaseList, NO_FILTERS, type FilterState } from "./case-list";
 import { Conversation } from "./conversation";
 import { Details } from "./details";
@@ -52,6 +53,7 @@ export function Console() {
           ))}
         </div>
         <div className="flex items-center gap-2">
+          <BrandRules />
           <Link href="/" className={buttonClass()}><ExternalLink {...ICON} />Demo</Link>
           <IconButton label="Sign out" icon={LogOut} onClick={async () => { await send("/api/ops/session", undefined, "DELETE"); list.reload(); }} />
         </div>

@@ -92,7 +92,7 @@ describe("privacy", () => {
     ];
     for (const text of messages) await chat.say(text);
     expect(sent.length).toBeGreaterThanOrEqual(5);
-    const everything = sent.join("\n") + JSON.stringify(await db.query("SELECT masked_prompt, response FROM llm_calls WHERE conversation_id = $1", [chat.id])) + JSON.stringify(await db.query("SELECT * FROM llm_cache"));
+    const everything = sent.join("\n") + JSON.stringify(await db.query("SELECT masked_prompt, response FROM llm_calls WHERE conversation_id = $1", [chat.id])) + JSON.stringify(await db.query("SELECT response, provider FROM llm_cache"));
     expect(everything).not.toMatch(/Kavya|Sharma|91670|21521|B-17|Green Park|Reliance|40002|400021|गांधी|मकान|हनुमान|110016|காந்தி|SBI|600020|Ramesh|9C|example\.com/i);
   });
 

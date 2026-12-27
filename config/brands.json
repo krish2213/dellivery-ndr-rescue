@@ -1,0 +1,13 @@
+{
+  "default": { "tone": "warm", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 120 },
+  "Bewakoof": { "tone": "warm", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 90 },
+  "boAt": { "tone": "warm", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 120 },
+  "Bombay Shaving Co": { "tone": "formal", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 120 },
+  "Lenskart Lite": { "tone": "formal", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 120 },
+  "Mamaearth": { "tone": "warm", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 120 },
+  "Plum": { "tone": "warm", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 120 },
+  "Snitch": { "tone": "warm", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 90 },
+  "Sugar Cosmetics": { "tone": "warm", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 120 },
+  "The Souled Store": { "tone": "warm", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 120 },
+  "Wakefit": { "tone": "formal", "allowedActions": ["reattempt", "address", "payment-mode", "rto"], "languages": ["en", "hinglish", "hi", "ta", "tanglish"], "reminderMinutes": 180 }
+}

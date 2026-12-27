@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { keyedHash } from "../crypto.ts";
 import type { Db, Queryable } from "../db/types.ts";
 import { addTimeline } from "../timeline.ts";
+import { allowedLanguage, allows, brandRules } from "../brands.ts";
 import type { TmsClient } from "../tms/client.ts";
 import type { Action, ActionName } from "../writes/actions.ts";
 import { confirmAndWrite, getResult, MAX_RUNS, runShipment, type WriteResult } from "../writes/execute.ts";
@@ -16,7 +17,7 @@ import { isSafeReply } from "./guard.ts";
 import type { Llm } from "./llm.ts";
 import { maskMessage } from "./privacy.ts";
 import { hasRomanIndianWord, isExactStop, isPlainYes, isSmallTalk, isYesEmoji, languageOf, parseRules } from "./rules.ts";
-import { openerFor, openingLanguage, STRINGS, when } from "./templates.ts";
+import { openerFor, openingLanguage, STRINGS, when, type Opener } from "./templates.ts";
 import type { AddressParts, DateRule, Draft, Intent, Language, Understanding } from "./types.ts";
 
 export type EngineDeps = {
@@ -58,8 +59,16 @@ const customerHash = (event: NdrEvent) =>
 
 /** How long a confirmed write may wait, mostly for the TMS limit of 30 requests a minute. */
 export const WRITE_WAIT_MS = 75_000;
-const REMINDER_MINUTES = 120;
 const DEFAULT_REASON = "CUSTOMER_NOT_REACHABLE";
+
+/** What each opener offers. If the brand does not allow it, we only ask for a day. */
+const OFFERS: Record<Opener, ActionName> = {
+  missed: "reattempt", later: "reattempt", no_cash: "payment-mode", address: "address", landmark: "address", pincode: "address", not_ordered: "rto", refused: "rto",
+};
+function openerText(brand: string | null | undefined, language: Language, reason: string, remark: string | null): string {
+  const opener = openerFor(reason, remark);
+  return allows(brand, OFFERS[opener]) ? STRINGS[language].opener[opener] : STRINGS[language].askSchedule;
+}
 
 /** Reads one NDR from the feed by AWB, never the whole feed. */
 export async function fetchNdr(client: TmsClient, awb: string, deadline: number): Promise<NdrEvent> {
@@ -99,7 +108,8 @@ export async function saveNdr(tx: Queryable, accountId: string, event: NdrEvent)
 export async function openConversation(
   db: Db, accountId: string, event: NdrEvent, now: Date, options: { onlyFirst?: boolean } = {},
 ): Promise<{ conversationId: string; messages: string[] }> {
-  const language = openingLanguage(event.customer?.preferred_language, event.address?.city);
+  const rules = brandRules(event.brand);
+  const language = allowedLanguage(event.brand, openingLanguage(event.customer?.preferred_language, event.address?.city));
   const reason = event.reason_code ?? DEFAULT_REASON;
   const strings = STRINGS[language];
 
@@ -118,16 +128,16 @@ export async function openConversation(
     await addTimeline(tx, { shipmentId: shipment.id, conversationId, type: "conversation_started", detail: { reason, language, optedOut } });
     if (optedOut) return { conversationId, messages: [] };
 
-    const opener = openerFor(reason, event.courier_remark ?? null);
     const text = [
       strings.hello(event.brand ?? "Dellivery", event.items?.[0]?.name ?? event.awb),
-      ...(returned ? [strings.alreadyReturned] : [...((event.attempt_no ?? 1) >= 2 ? [strings.secondTry] : []), strings.opener[opener]]),
+      ...(rules.tone === "warm" ? [strings.warm] : []),
+      ...(returned ? [strings.alreadyReturned] : [...((event.attempt_no ?? 1) >= 2 ? [strings.secondTry] : []), openerText(event.brand, language, reason, event.courier_remark ?? null)]),
       strings.stopHint,
     ].join(" ");
     await tx.query("INSERT INTO messages (conversation_id, sender, body, masked) VALUES ($1, 'bot', $2, $2)", [conversationId, text]);
     if (!returned) {
       await tx.query("INSERT INTO reminders (conversation_id, due_at) VALUES ($1, $2::timestamptz + $3::int * interval '1 minute')",
-        [conversationId, now.toISOString(), REMINDER_MINUTES]);
+        [conversationId, now.toISOString(), rules.reminderMinutes]);
     }
     return { conversationId, messages: [text] };
   });
@@ -143,7 +153,7 @@ export async function sendReminder(db: Db, conversationId: string, now: Date, ea
   const strings = STRINGS[c.language];
   const text = [
     strings.reminder(c.brand ?? "Dellivery", c.items[0]?.name ?? c.awb),
-    strings.opener[openerFor(c.reason_code ?? DEFAULT_REASON, c.courier_remark)], strings.stopHint,
+    openerText(c.brand, c.language, c.reason_code ?? DEFAULT_REASON, c.courier_remark), strings.stopHint,
   ].join(" ");
   return db.tx(async (tx) => {
     // Same row lock as an incoming message, so a reply and a reminder cannot cross.
@@ -363,7 +373,7 @@ class Turn {
   }
 
   private setLanguage(language: Language | null) {
-    if (language) this.c.language = language;
+    if (language) this.c.language = allowedLanguage(this.c.brand, language);
   }
 
   private facts() {
@@ -376,7 +386,7 @@ class Turn {
     return {
       brand: c.brand ?? "", item: c.items[0]?.name ?? "", codAmount: c.cod_amount === null ? null : Number(c.cod_amount),
       payment: c.payment_mode ?? "COD", status: booked ? `delivery booked for ${booked.date} ${booked.slot}` : c.status === "RTO_CONFIRMED" ? "being returned to the seller" : "delivery attempt failed, nothing booked yet",
-      pendingQuestion: pending,
+      pendingQuestion: pending, tone: brandRules(c.brand).tone,
     };
   }
 
@@ -410,6 +420,12 @@ class Turn {
     const pending = draft.pending ?? [];
     const returned = c.status === "RTO_CONFIRMED";
     if (returned && actionable) return this.handOver("request_after_rto", t.alreadyReturned);
+
+    const asked: ActionName[] = [
+      ...(refuses ? ["rto" as const] : wantsDate ? ["reattempt" as const] : []),
+      ...(has("go_prepaid") ? ["payment-mode" as const] : []), ...(address || has("fix_address") ? ["address" as const] : []),
+    ];
+    if (asked.some((action) => !allows(c.brand, action))) return this.handOver("not_allowed", [...prefix, t.handoff].join(" "));
 
     // Yes, in other words: nothing new, or the same details again.
     if (has("confirm") && pending.length && !draft.awaiting && !address && !this.changes(u, refuses)) return [...prefix, ...(await this.write())];
@@ -456,9 +472,9 @@ class Turn {
       c.state = "collecting";
       return [...prefix, t.askAddress];
     }
-    if (prefix.length) return [...prefix, has("wants_discount_or_refund") && !pending.length ? t.askChoice : this.question()];
+    if (prefix.length) return [...prefix, has("wants_discount_or_refund") && !pending.length ? this.choice : this.question()];
     if (has("deny")) {
-      if (!pending.length) return [t.askChoice];
+      if (!pending.length) return [this.choice];
       draft.pending = undefined;
       draft.address = undefined;
       c.state = "collecting";
@@ -561,7 +577,13 @@ class Turn {
     }
   }
 
+  /** Offers a return only if the brand allows it. */
+  private get choice(): string {
+    return allows(this.c.brand, "rto") ? this.t.askChoice : this.t.askSchedule;
+  }
+
   private readBack(actions: Action[], prefix: string[] = []): string[] {
+    if (actions.some((a) => !allows(this.c.brand, a.action))) return this.handOver("not_allowed", this.t.handoff);
     this.c.draft.pending = actions;
     this.c.draft.awaiting = undefined;
     this.c.draft.unclear = 0;
@@ -582,15 +604,15 @@ class Turn {
     if (c.draft.pending?.length) return t.confirm(c.draft.pending.map((a) => this.describe(a)));
     if (c.status === "RTO_CONFIRMED") return t.alreadyReturned;
     if (c.status === "REATTEMPT_SCHEDULED" && c.next_attempt) return t.alreadyBooked(when(c.language, c.next_attempt.date, c.next_attempt.slot));
-    if (c.reason_code === "ADDRESS_ISSUE" && c.state === "opened") return t.askAddress;
-    if (c.reason_code === "CUSTOMER_REFUSED") return t.askChoice;
+    if (c.reason_code === "ADDRESS_ISSUE" && c.state === "opened" && allows(c.brand, "address")) return t.askAddress;
+    if (c.reason_code === "CUSTOMER_REFUSED") return this.choice;
     return t.askSchedule;
   }
 
   private yesWithoutQuestion(): string[] {
     const { c } = this;
     if (c.status === "RTO_CONFIRMED" || c.status === "REATTEMPT_SCHEDULED") return [this.question()];
-    if (c.reason_code === "ADDRESS_ISSUE" && c.state === "opened") {
+    if (c.reason_code === "ADDRESS_ISSUE" && c.state === "opened" && allows(c.brand, "address")) {
       c.draft.awaiting = "address";
       return [this.t.askAddress];
     }

@@ -33,6 +33,10 @@ Observed on Sunday 27 Dec 2026 (IST) with `npm run probe:tms`: 127 requests, kep
 
 Errors look like `{"error":{"code","message"}}`. Validation errors are **422**, not 400.
 
+## Webhook
+
+Seen on our deployed endpoint: `POST` with `{"event": "...", "data": {NDR fields, as in the feed}}` and the header `x-dellivery-event`. There is **no signature**, so our URL holds a secret token and we read the NDR again from the TMS instead of trusting the body.
+
 ## Pincodes
 
 `GET /v1/pincodes/{pin}` returns `valid` and `serviceable`. `valid` only means six digits (012345 is "valid"); non-numeric input returns 404. Decide on `serviceable`.
@@ -44,7 +48,7 @@ AWBs in `pack/ndr_events.jsonl` do not exist in our tenant, which has its own 2,
 
 ## Not verified
 
-- **Webhook payload, signature, retries and duplicates.** These need a public receiver. Test them once our endpoint is deployed. The tenant's webhook currently points to a dead `.invalid` address, so register the real URL then.
+- **Webhook retries and duplicates.** One delivery was seen per NDR. We remove duplicates by `ndr_id`.
 - **Whether a write that returns 5xx was saved.** The only 5xx responses were on reads. Assume it may have been saved, and retry with the same key.
 - **429 responses.** We stayed under the limit on purpose.
 - **Booking for today.** Today was a Sunday, so it was rejected. The error text says today is in range. Rerun `npm run probe:tms -- 9` on another day.
