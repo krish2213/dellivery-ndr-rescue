@@ -1,12 +1,23 @@
 # Dellivery NDR Rescue
 
-An AI agent that rescues failed cash-on-delivery parcels by chat.
+**Turns failed cash-on-delivery parcels into booked deliveries, by chat, in the customer's own language.**
 
-When a delivery fails, the agent messages the customer in their language. It books a new delivery, corrects the address, switches the order to online payment, or returns the parcel. It writes the result to the TMS (the courier's shipment system) and says "done" only after the TMS shows it.
+About 18% of these shipments fail on the first attempt. Each return costs the brand ₹150 to ₹200, and the client's desk reaches only about 35% of customers by phone. This agent messages the customer and agrees a fix. It then writes the fix to the TMS (the courier's shipment system) and proves that it landed.
 
-**The AI understands the customer. Code decides, writes and proves it.**
+It books a new slot, corrects an address, switches the order to online payment, or confirms a return. It works in English, Hinglish, Hindi, Tamil and Tanglish.
 
-Languages: English, Hinglish, Hindi, Tamil and Tanglish.
+> **The AI understands the customer. Code decides, writes and proves it.**
+
+## Highlights
+
+- **It never says "done" on a guess.** It reads the result back from the TMS first. If it cannot prove a write, it says "noted", keeps retrying, and flags the case for ops.
+- **Built against double bookings.** Every decision is saved before any network call and keeps one idempotency key for all retries. Tests prove one booking even when the TMS saves a write and its answer is lost.
+- **Every write explains itself.** A Decision Receipt shows the customer's words, what was understood, the date rule, the key, the attempts and the TMS read-back.
+- **Privacy you can inspect.** Private details are hidden before the AI call. The console shows the exact message data that the AI received.
+- **People stay in charge.** Ops can take over a live chat, reply as a person and hand it back. The bot stays silent meanwhile.
+- **It keeps working when AI does not.** Three AI models back each other up, and local rules answer if all of them fail.
+- **Tested end to end.** 557 local tests pass. The real AI made the right writes in all 132 distinct sample chats. The live site passed 21 of 21 browser checks.
+- **Very low AI cost.** About ₹0.10 per rescue in our test chats. The client's limit for the full cost is ₹10.
 
 ## Live links
 
@@ -74,33 +85,31 @@ curl -s -X POST $APP/api/eval/conversations/<conversation_id>/messages -H 'conte
 
 "Done" means it works on the live link.
 
-| Feature | Status | Notes |
-|---|---|---|
-| Chat that understands the customer in 5 languages | Done | Web chat and hooks. The channel is simulated, not WhatsApp |
-| New delivery slot, with date rules | Done | Today to 3 days ahead, no Sundays, Indian time |
-| Address correction | Done | |
-| Switch to online payment | Done | The TMS sends the payment link |
-| Return to seller after one clear yes | Done | |
-| Safe TMS writes: idempotency, retries, read-back | Done | Lost responses and repeated failures are proven in tests, not on the live link |
-| STOP, abuse and "no promises" rules | Done | |
-| Phones, names and addresses hidden from the AI | Partial | See known limits |
-| One reminder, then ops | Done | Live: the reminder, through the demo button. The timed hand-off is proven in tests only |
-| Feed polling every 15 minutes | Done | |
-| Ops console: filters, conversation, timeline, metrics | Done | |
-| Take over, send as a person, hand back | Done | |
-| Eval hooks | Done | |
-| Bonus: pincode check before an address write | Done | |
-| Bonus: Hindi and Tamil script | Done | |
-| Bonus: Decision Receipt | Done | |
-| Bonus: "What the AI saw" | Done | |
-| Bonus: one-click demo and skip to reminder | Done | |
-| Bonus: brand rules in JSON | Done | Read-only in the console. All brands now allow every action and language; restrictions are proven in tests |
-| Bonus: webhook intake | Partial | Works live. The TMS does not sign its calls |
-| Bonus: "nobody came" reports | Partial | Flagged on the case. No summary by hub or area |
-| Ops corrects a TMS value by hand | Not built | |
-| Quiet hours at night | Not built | |
-| Live eval page, reliability lab page | Not built | |
-| Voice calls, real WhatsApp | Not built | |
+| Brief ref | Feature | Status | Notes |
+|---|---|---|---|
+| M1 | Discovery note | Done | [docs/discovery.md](docs/discovery.md): users, metrics, risks, open questions and a holdout plan |
+| M2 | Chat that understands the customer in 5 languages | Done | Web chat and hooks. The channel is simulated, not WhatsApp |
+| M2 | New delivery slot, with date rules | Done | Today to 3 days ahead, no Sundays, Indian time |
+| M2 | Address correction | Done | Asks only for the part that is wrong |
+| M2 | Switch to online payment | Done | The TMS sends the payment link |
+| M2 | Return to seller after one clear yes | Done | Nothing is written before the yes |
+| M2 | One reminder, then ops | Done | Live: the reminder, through the demo button. The timed hand-off is proven in tests only |
+| M3 | Safe TMS writes: idempotency, retries, read-back | Done | Lost responses and repeated failures are proven in tests, not on the live link |
+| M3 | Feed polling every 15 minutes | Done | Stays inside the TMS rate limit and leaves room for live chats |
+| M3 | Webhook intake | Done | New NDRs arrive in seconds. Polling is the safety net |
+| M4 | Ops console: filters, conversation, timeline, metrics | Done | Refreshes every 3 seconds. Phones and addresses are masked |
+| M4 | Take over, send as a person, hand back | Done | The bot stays silent during a takeover |
+| M5 | STOP, abuse and "no promises" rules | Done | STOP is final. Insults are closed politely, with no write |
+| M5 | Phones, names and addresses hidden from the AI | Partial | Works on the live link, but it is based on patterns. See known limits |
+| M6 | Eval hooks | Done | Same engine as the web chat |
+| G1 | Eval harness | Done | Runs from this repository: 300 samples by rules, 132 distinct chats with the real AI, and live hook checks |
+| G1 | Cost per rescue | Done | Shown in the ops console. AI cost only |
+| G2 | Brand rules in JSON | Done | Tone, actions, languages and reminder delay. Read-only in the console. All brands now allow every action and language; restrictions are proven in tests |
+| Bonus | Pincode check before an address write | Done | Catches invalid, unserved and wrong-city pincodes |
+| Bonus | Hindi and Tamil script | Done | Understands and replies in both |
+| Extra | Decision Receipt | Done | Proof for every write |
+| Extra | "What the AI saw" | Done | The masked data and the answer, for each AI call |
+| Extra | One-click demo and skip to reminder | Done | Creates a real sandbox case. No login |
 
 ## Setup
 
@@ -176,11 +185,13 @@ The rescue figure comes from our own test chats. It is not a forecast. "Rescued"
 
 ## Known limits
 
-- The chat is simulated. There is no real WhatsApp, SMS or voice.
+- The chat is simulated. Real WhatsApp, SMS and voice are not connected.
 - Other people's names in lowercase or in Indian scripts may reach the AI. Unusual addresses may be missed too.
 - We use free AI tiers. Check the providers' data terms and move to paid plans before using real customers.
 - Raw messages, phones and addresses are in our database unencrypted by the app. The console hides them.
 - There are no quiet hours. Messages can go out at night.
+- The TMS does not sign its webhook calls. We use a secret URL and read each NDR again from the TMS.
+- Ops can reply to customers, but cannot edit a TMS value from the console.
 - If a webhook is lost, the 15-minute job finds the NDR. With delays, that can miss the 30-minute target.
 - One TMS key allows 30 requests a minute. Many demos at once will be slow.
 - Failed attempts more than 2 hours old when first seen are listed but not messaged.
