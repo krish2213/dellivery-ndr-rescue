@@ -9,7 +9,7 @@ export function BrandRules() {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
-      <Button aria-label="Brand rules" onClick={() => dialog.current?.showModal()}><SlidersHorizontal {...ICON} /><span className="hidden sm:inline">Brand rules</span></Button>
+      <Button aria-label="Brand rules" title="Brand rules" onClick={() => dialog.current?.showModal()}><SlidersHorizontal {...ICON} /><span className="hidden sm:inline">Brand rules</span></Button>
       <dialog ref={dialog} aria-labelledby="brand-rules" className="m-auto max-h-[85dvh] w-[calc(100%-32px)] max-w-4xl rounded-card border border-line bg-surface text-ink backdrop:bg-ink/40">
         <div className="sticky top-0 flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2">
           <div>

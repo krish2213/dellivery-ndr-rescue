@@ -145,7 +145,7 @@ async function change<T>(db: Db, id: string, work: (tx: Parameters<Parameters<Db
 export const takeOver = (db: Db, id: string) => change(db, id, async (tx, c) => {
   if (c.silenced) throw new OpsError("The customer opted out, so nobody may message them.");
   if (c.bot_paused) return;
-  await tx.query("UPDATE conversations SET bot_paused = true, draft = draft - 'pending' - 'awaiting' - 'landmarkOffered' - 'basis', updated_at = now() WHERE id = $1", [id]);
+  await tx.query("UPDATE conversations SET bot_paused = true, state = CASE state WHEN 'confirming' THEN 'collecting' ELSE state END, draft = draft - 'pending' - 'awaiting' - 'landmarkOffered' - 'basis', updated_at = now() WHERE id = $1", [id]);
   await tx.query("UPDATE reminders SET status = 'cancelled' WHERE conversation_id = $1 AND status = 'scheduled'", [id]);
   await addTimeline(tx, { shipmentId: c.shipment_id, conversationId: id, type: "taken_over" });
 });
