@@ -12,9 +12,12 @@ export type Request = { method: string; path: string; action: string | null; key
 
 type Stored = TmsShipment & { timeline: { event: string; detail: string }[] };
 
+const UNSERVICEABLE = ["999999", "302001", "781001"];
+
 /** An in-memory TMS that behaves as recorded in docs/tms-findings.md. */
 export class FakeTms {
   shipments = new Map<string, Stored>();
+  ndrs: Record<string, unknown>[] = [];
   requests: Request[] = [];
   writeFaults: Fault[] = [];
   readFaults: Fault[] = [];
@@ -45,7 +48,8 @@ export class FakeTms {
   }
 
   fetch: typeof fetch = async (input, init) => {
-    const path = new URL(String(input)).pathname;
+    const url = new URL(String(input));
+    const path = url.pathname;
     const method = init?.method ?? "GET";
     const [, awb, action = null] = /^\/v1\/shipments\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
     const request: Request = {
@@ -60,7 +64,11 @@ export class FakeTms {
     if (fault === "dropped") throw new TypeError("fetch failed");
     if (fault === "429") return json(429, { error: { code: "RATE_LIMITED" } }, { "retry-after": String(this.retryAfter) });
     if (fault === "500-before") return json(500, { error: { code: "INTERNAL" } });
-    const response = method === "POST" ? this.write(awb, action!, request) : this.read(awb);
+    const response =
+      method === "POST" ? this.write(awb, action!, request)
+      : path === "/v1/ndr" ? json(200, { data: this.ndrs.filter((e) => e.awb === url.searchParams.get("awb")), next_page: null })
+      : path.startsWith("/v1/pincodes/") ? json(200, { valid: true, serviceable: !UNSERVICEABLE.includes(path.slice(-6)) })
+      : this.read(awb);
     if (fault === "lost") throw new TypeError("fetch failed");
     if (fault === "500-after") return json(500, { error: { code: "INTERNAL" } });
     if (fault === "garbled") return new Response("<html>", { status: 200 });
@@ -89,7 +97,7 @@ export class FakeTms {
         log("REATTEMPT_SCHEDULED", `${body.date} ${body.slot}`);
         break;
       case "address":
-        if (body.pincode === "999999") return refuse(422, "NOT_SERVICEABLE");
+        if (UNSERVICEABLE.includes(body.pincode)) return refuse(422, "NOT_SERVICEABLE");
         s.address = { line1: body.line1, landmark: body.landmark ?? null, city: body.city ?? s.address?.city, pincode: body.pincode };
         log("ADDRESS_UPDATED");
         break;
