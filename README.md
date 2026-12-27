@@ -202,6 +202,6 @@ The rescue figure comes from our own test chats. It is not a forecast. "Rescued"
 ## AI usage log
 
 - **Claude:** planning, research and code review.
-- **Claude Code:** most of the code, refactors, tests and first drafts of the docs.
-- **Me:** project direction, code tweaks, accounts and deployment, and testing the live app.
-- **Inside the product:** Gemini and Groq read customer messages. Code makes the decisions.
+- **Claude Code:** implementation support, refactoring, tests and first drafts of the documentation.
+- **Me:** project direction, code adjustments, accounts and deployment, and testing of the live app.
+- **Inside the product:** Gemini and Groq interpret customer messages. Code makes every decision.
