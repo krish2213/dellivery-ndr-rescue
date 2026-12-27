@@ -73,9 +73,9 @@ describe("abuse and opt-out", () => {
     const first = await openChat(db, { phone: "9000000001" });
     await first.say("STOP");
     expect((await openChat(db, { phone: "9000000001", accountId: first.accountId })).opener).toEqual([]);
-    const sandbox = await openChat(db, { awb: "DLVS0000AAAA", phone: "9167021521" });
+    const sandbox = await openChat(db, { awb: "DLVS0000AAAA", phone: "9012377654" });
     await sandbox.say("STOP");
-    expect((await openChat(db, { awb: "DLVS0000BBBB", phone: "9167021521", accountId: sandbox.accountId })).opener).toHaveLength(1);
+    expect((await openChat(db, { awb: "DLVS0000BBBB", phone: "9012377654", accountId: sandbox.accountId })).opener).toHaveLength(1);
   });
 });
 

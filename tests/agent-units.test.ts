@@ -80,20 +80,20 @@ describe("privacy", () => {
   it("no name, phone or address reaches the AI, its log or its cache", async () => {
     const sent: string[] = [];
     const llm = createLlm(db, [provider("spy", async (system, user) => { sent.push(system + user); return { text: VALID, tokensIn: 1, tokensOut: 1 }; })]);
-    const chat = await openChat(db, { llm, name: "Kavya Sharma", phone: "9167021521", reason: "ADDRESS_ISSUE" });
+    const chat = await openChat(db, { llm, name: "Zoya Thomas", phone: "9012377654", reason: "ADDRESS_ISSUE" });
     const messages = [
-      "I am Kavya Sharma, call 91670 21521 or +91-9167021521",
+      "I am Zoya Thomas, call 90123 77654 or +91-9012377654",
       "Address galat hai. B-17, Green Park Extension, Reliance Fresh ke paas, pincode 40002",
       "Sorry, 400021 hai",
       "मेरा पता: मकान 45, गांधी नगर, हनुमान मंदिर के पास, 110016",
       "வீட்டு எண் 12, காந்தி தெரு, SBI அருகில், 600020",
       "give it to my brother Ramesh in flat 9C",
-      "mail me at kavya.s@example.com, my name is Kavya",
+      "mail me at zoya.t@example.com, my name is Zoya",
     ];
     for (const text of messages) await chat.say(text);
     expect(sent.length).toBeGreaterThanOrEqual(5);
     const everything = sent.join("\n") + JSON.stringify(await db.query("SELECT masked_prompt, response FROM llm_calls WHERE conversation_id = $1", [chat.id])) + JSON.stringify(await db.query("SELECT response, provider FROM llm_cache"));
-    expect(everything).not.toMatch(/Kavya|Sharma|91670|21521|B-17|Green Park|Reliance|40002|400021|गांधी|मकान|हनुमान|110016|காந்தி|SBI|600020|Ramesh|9C|example\.com/i);
+    expect(everything).not.toMatch(/Zoya|Thomas|90123|77654|B-17|Green Park|Reliance|40002|400021|गांधी|मकान|हनुमान|110016|காந்தி|SBI|600020|Ramesh|9C|example\.com/i);
   });
 
   it("keeps what the AI needs", () => {

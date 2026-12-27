@@ -104,6 +104,6 @@ describe("new NDRs", () => {
   it("finds the AWB in any wrapping and logs only field names", () => {
     expect(awbIn({ event: "ndr.created", data: { ndr: { awb: "DLV1" } } })).toBe("DLV1");
     expect(awbIn({ awb: "a b" })).toBeNull();
-    expect(JSON.stringify(shapeOf({ customer: { phone: "9167021521" } }))).not.toContain("9167");
+    expect(JSON.stringify(shapeOf({ customer: { phone: "9012377654" } }))).not.toContain("9012");
   });
 });

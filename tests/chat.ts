@@ -27,7 +27,7 @@ export async function openChat(db: Db, options: ChatOptions = {}) {
     ndr_id: `NDR-${awb}`, awb, brand: "Plum", reason_code: options.reason ?? "CUSTOMER_NOT_REACHABLE",
     courier_remark: options.remark ?? "Phone switched off, no answer at door", attempt_no: options.attempt ?? 1, attempted_at: now.toISOString(),
     payment_mode: "COD", cod_amount: 749, address, items: [{ name: "Kurta" }],
-    customer: { name: options.name ?? "Kavya Sharma", phone: options.phone ?? `9${Math.floor(1e8 + Math.random() * 9e8)}`, preferred_language: options.language === undefined ? "en" : options.language },
+    customer: { name: options.name ?? "Zoya Thomas", phone: options.phone ?? `9${Math.floor(1e8 + Math.random() * 9e8)}`, preferred_language: options.language === undefined ? "en" : options.language },
   });
   const accountId = options.accountId ?? (await saveAccount(db, `key-${randomUUID()}`));
   const clientFor = (id: string) => clientForAccount(db, id, { fetch: tms.fetch, limiter: noLimit, sleep: async () => {} });
