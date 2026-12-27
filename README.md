@@ -88,23 +88,24 @@ curl -s -X POST $APP/api/eval/conversations/<conversation_id>/messages -H 'conte
 | Brief ref | Feature | Status | Notes |
 |---|---|---|---|
 | M1 | Discovery note | Done | [docs/discovery.md](docs/discovery.md): users, metrics, risks, open questions and a holdout plan |
-| M2 | Chat that understands the customer in 5 languages | Done | Web chat and hooks. The channel is simulated, not WhatsApp |
-| M2 | New delivery slot, with date rules | Done | Today to 3 days ahead, no Sundays, Indian time |
-| M2 | Address correction | Done | Asks only for the part that is wrong |
-| M2 | Switch to online payment | Done | The TMS sends the payment link |
-| M2 | Return to seller after one clear yes | Done | Nothing is written before the yes |
-| M2 | One reminder, then ops | Done | Live: the reminder, through the demo button. The timed hand-off is proven in tests only |
-| M3 | Safe TMS writes: idempotency, retries, read-back | Done | Lost responses and repeated failures are proven in tests, not on the live link |
-| M3 | Feed polling every 15 minutes | Done | Stays inside the TMS rate limit and leaves room for live chats |
-| M3 | Webhook intake | Done | New NDRs arrive in seconds. Polling is the safety net |
-| M4 | Ops console: filters, conversation, timeline, metrics | Done | Refreshes every 3 seconds. Phones and addresses are masked |
-| M4 | Take over, send as a person, hand back | Done | The bot stays silent during a takeover |
-| M5 | STOP, abuse and "no promises" rules | Done | STOP is final. Insults are closed politely, with no write |
-| M5 | Phones, names and addresses hidden from the AI | Partial | Works on the live link, but it is based on patterns. See known limits |
-| M6 | Eval hooks | Done | Same engine as the web chat |
+| M2 | Safe TMS writes: idempotency, retries, read-back | Done | Lost responses and repeated failures are proven in tests, not on the live link |
+| M2 | Feed polling every 15 minutes | Done | Stays inside the TMS rate limit and leaves room for live chats |
+| M2 | Webhook intake | Done | New NDRs arrive in seconds. Polling is the safety net |
+| M3 | Chat that understands the customer in 5 languages | Done | Web chat and hooks. The channel is simulated, not WhatsApp |
+| M3 | New delivery slot, with date rules | Done | Today to 3 days ahead, no Sundays, Indian time |
+| M3 | Address correction | Done | Asks only for the part that is wrong |
+| M3 | Switch to online payment | Done | The TMS sends the payment link |
+| M3 | Return to seller after one clear yes | Done | Nothing is written before the yes |
+| M3 | One reminder, then ops | Done | Live: the reminder, through the demo button. The timed hand-off is proven in tests only |
+| M4 | Outcomes written to the TMS, with a timeline per shipment | Done | Each write is read back from the TMS. The timeline is in the ops console |
+| M5 | Ops console: filters, conversation, timeline, metrics | Done | Refreshes every 3 seconds. Phones and addresses are masked |
+| M5 | Take over, send as a person, hand back | Done | The bot stays silent during a takeover |
+| M6 | STOP, abuse and "no promises" rules | Done | STOP is final. Insults are closed politely, with no write |
+| M6 | Phones, names and addresses hidden from the AI | Partial | Works on the live link, but it is based on patterns. See known limits |
 | G1 | Eval harness | Done | Runs from this repository: 300 samples by rules, 132 distinct chats with the real AI, and live hook checks |
 | G1 | Cost per rescue | Done | Shown in the ops console. AI cost only |
 | G2 | Brand rules in JSON | Done | Tone, actions, languages and reminder delay. Read-only in the console. All brands now allow every action and language; restrictions are proven in tests |
+| Test hooks | Eval hooks | Done | Same engine as the web chat |
 | Bonus | Pincode check before an address write | Done | Catches invalid, unserved and wrong-city pincodes |
 | Bonus | Hindi and Tamil script | Done | Understands and replies in both |
 | Extra | Decision Receipt | Done | Proof for every write |
