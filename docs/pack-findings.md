@@ -1,8 +1,8 @@
 # Pack findings
 
-Check of BATTLE_PLAN.md section 0 against `pack/` (brief, transcript, 2,000 events) and `evals/` (300 samples, rules baseline).
+Check of our first assumptions against `pack/` (brief, transcript, 2,000 events) and `evals/` (300 samples, rules baseline).
 
-**Result: every count in section 0 is right.** One default is weaker than it looks, and several traps were missed.
+**Result: every count we assumed is right.** One default is weaker than it looks, and several traps were missed.
 
 ## Confirmed
 

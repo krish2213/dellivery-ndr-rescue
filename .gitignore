@@ -43,4 +43,3 @@ next-env.d.ts
 pack/
 .env*
 !.env.example
-BATTLE_PLAN.md

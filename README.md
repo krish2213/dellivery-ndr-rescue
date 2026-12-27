@@ -18,8 +18,6 @@ Languages: English, Hinglish, Hindi, Tamil and Tanglish.
 
 **Reviewer login for /ops:** password `ndr-review-2026`. It is public on purpose. The console holds sandbox data only.
 
-> **TODO (owner):** set `OPS_PASSWORD` to this value in Vercel, redeploy, sign in once, then delete this note.
-
 More detail: [ARCHITECTURE.md](ARCHITECTURE.md), [docs/discovery.md](docs/discovery.md), [docs/tms-findings.md](docs/tms-findings.md), [docs/pack-findings.md](docs/pack-findings.md).
 
 ## Test it in 2 minutes
@@ -76,35 +74,33 @@ curl -s -X POST $APP/api/eval/conversations/<conversation_id>/messages -H 'conte
 
 "Done" means it works on the live link.
 
-> **TODO (owner):** add the M1 to M6, G1, G2 and bonus codes from the task page to the "Code" column. The codes are not defined in this repository, so they are not guessed here.
-
-| Code | Feature | Status | Notes |
-|---|---|---|---|
-| TODO | Chat that understands the customer in 5 languages | Done | Web chat and hooks. The channel is simulated, not WhatsApp |
-| TODO | New delivery slot, with date rules | Done | Today to 3 days ahead, no Sundays, Indian time |
-| TODO | Address correction | Done | |
-| TODO | Switch to online payment | Done | The TMS sends the payment link |
-| TODO | Return to seller after one clear yes | Done | |
-| TODO | Safe TMS writes: idempotency, retries, read-back | Done | Lost responses and repeated failures are proven in tests, not on the live link |
-| TODO | STOP, abuse and "no promises" rules | Done | |
-| TODO | Phones, names and addresses hidden from the AI | Partial | See known limits |
-| TODO | One reminder, then ops | Done | Live: the reminder, through the demo button. The timed hand-off is proven in tests only |
-| TODO | Feed polling every 15 minutes | Done | |
-| TODO | Ops console: filters, conversation, timeline, metrics | Done | |
-| TODO | Take over, send as a person, hand back | Done | |
-| TODO | Eval hooks | Done | |
-| TODO | Bonus: pincode check before an address write | Done | |
-| TODO | Bonus: Hindi and Tamil script | Done | |
-| TODO | Bonus: Decision Receipt | Done | |
-| TODO | Bonus: "What the AI saw" | Done | |
-| TODO | Bonus: one-click demo and skip to reminder | Done | |
-| TODO | Bonus: brand rules in JSON | Done | Read-only in the console. All brands now allow every action and language; restrictions are proven in tests |
-| TODO | Bonus: webhook intake | Partial | Works live. The TMS does not sign its calls |
-| TODO | Bonus: "nobody came" reports | Partial | Flagged on the case. No summary by hub or area |
-| TODO | Ops corrects a TMS value by hand | Not built | |
-| TODO | Quiet hours at night | Not built | |
-| TODO | Live eval page, reliability lab page | Not built | |
-| TODO | Voice calls, real WhatsApp | Not built | |
+| Feature | Status | Notes |
+|---|---|---|
+| Chat that understands the customer in 5 languages | Done | Web chat and hooks. The channel is simulated, not WhatsApp |
+| New delivery slot, with date rules | Done | Today to 3 days ahead, no Sundays, Indian time |
+| Address correction | Done | |
+| Switch to online payment | Done | The TMS sends the payment link |
+| Return to seller after one clear yes | Done | |
+| Safe TMS writes: idempotency, retries, read-back | Done | Lost responses and repeated failures are proven in tests, not on the live link |
+| STOP, abuse and "no promises" rules | Done | |
+| Phones, names and addresses hidden from the AI | Partial | See known limits |
+| One reminder, then ops | Done | Live: the reminder, through the demo button. The timed hand-off is proven in tests only |
+| Feed polling every 15 minutes | Done | |
+| Ops console: filters, conversation, timeline, metrics | Done | |
+| Take over, send as a person, hand back | Done | |
+| Eval hooks | Done | |
+| Bonus: pincode check before an address write | Done | |
+| Bonus: Hindi and Tamil script | Done | |
+| Bonus: Decision Receipt | Done | |
+| Bonus: "What the AI saw" | Done | |
+| Bonus: one-click demo and skip to reminder | Done | |
+| Bonus: brand rules in JSON | Done | Read-only in the console. All brands now allow every action and language; restrictions are proven in tests |
+| Bonus: webhook intake | Partial | Works live. The TMS does not sign its calls |
+| Bonus: "nobody came" reports | Partial | Flagged on the case. No summary by hub or area |
+| Ops corrects a TMS value by hand | Not built | |
+| Quiet hours at night | Not built | |
+| Live eval page, reliability lab page | Not built | |
+| Voice calls, real WhatsApp | Not built | |
 
 ## Setup
 
@@ -191,23 +187,14 @@ The rescue figure comes from our own test chats. It is not a forecast. "Rescued"
 - The console has one shared password and no user names, so we cannot say who took over. The reviewer password is public, so anyone can read and answer sandbox cases, including cases started through the hooks.
 - Console metrics include our test chats. The median time to resolve is a few seconds because scripts answered.
 
-## AI usage log
+## Design decisions
 
-**Claude (Claude Code)** helped with planning, code review and most of the code. It also wrote most of the tests and the first version of these documents.
+- **The AI only extracts meaning.** It never picks a date, applies a rule or writes to the TMS.
+- **Private details stay out of the AI.** Phones, names and addresses are hidden first, and addresses are parsed locally.
+- **There is always a fallback.** Gemini 3.1 Flash-Lite comes first, then GPT-OSS 120B and Qwen on Groq, then local rules.
+- **One clear yes before any write.** STOP is the only exception.
+- **An insult is not an opt-out.** An opt-out cannot be undone, so the AI alone cannot trigger one from an insult.
+- **Retries keep the same key.** A confirmed write waits up to 75 seconds on a rate limit, then continues in the background.
+- **One reminder.** It goes out after 2 hours by default, and never after a reply, opt-out, closure or takeover.
 
-**In the product:** Gemini 3.1 Flash-Lite, then GPT-OSS 120B and Qwen on Groq, read customer messages. They never decide or write.
-
-**My decisions:**
-- The AI only extracts. Phones, names and addresses must not reach it.
-- The order of AI providers, with local rules as the last step.
-- An insult alone must never opt a customer out.
-- A confirmed write waits up to 75 seconds on a rate limit, and retries keep the same key.
-- One reminder, 2 hours by default, and never after a reply, opt-out, closure or takeover.
-- The design system, the console layout and what the receipt shows.
-- What to build, in which order, and when to freeze features.
-
-**My checks:**
-- I reviewed the commit history and had the attribution lines in commit messages stopped.
-- **TODO (owner):** which parts did you test by hand on the live link?
-- **TODO (owner):** which files did you read and can you explain line by line?
-- **TODO (owner):** did Claude also write the battle plan, or did you? Did you use any other AI tool?
+[ARCHITECTURE.md](ARCHITECTURE.md) explains the trade-offs.

@@ -1,5 +1,5 @@
 /**
- * Probes undocumented TMS sandbox behaviour (BATTLE_PLAN.md section 3).
+ * Probes undocumented TMS sandbox behaviour.
  *
  *   npm run probe:tms              all probes
  *   npm run probe:tms -- 1 4 9     selected probes
