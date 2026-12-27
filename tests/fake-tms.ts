@@ -18,6 +18,8 @@ const UNSERVICEABLE = ["999999", "302001", "781001"];
 export class FakeTms {
   shipments = new Map<string, Stored>();
   ndrs: Record<string, unknown>[] = [];
+  /** The whole feed, for paging. */
+  feed: Record<string, unknown>[] = [];
   requests: Request[] = [];
   writeFaults: Fault[] = [];
   readFaults: Fault[] = [];
@@ -66,6 +68,7 @@ export class FakeTms {
     if (fault === "500-before") return json(500, { error: { code: "INTERNAL" } });
     const response =
       method === "POST" ? this.write(awb, action!, request)
+      : path === "/v1/ndr" && url.searchParams.has("page") ? this.page(Number(url.searchParams.get("page")))
       : path === "/v1/ndr" ? json(200, { data: this.ndrs.filter((e) => e.awb === url.searchParams.get("awb")), next_page: null })
       : path.startsWith("/v1/pincodes/") ? json(200, { valid: true, serviceable: !UNSERVICEABLE.includes(path.slice(-6)) })
       : this.read(awb);
@@ -75,6 +78,10 @@ export class FakeTms {
     if (fault === "wrong-awb") return json(200, { ...(await response.json()), awb: "OTHER" });
     return response;
   };
+
+  private page(page: number): Response {
+    return json(200, { data: this.feed.slice((page - 1) * 50, page * 50), page, next_page: page * 50 < this.feed.length ? page + 1 : null });
+  }
 
   private read(awb: string): Response {
     const s = this.shipments.get(awb);

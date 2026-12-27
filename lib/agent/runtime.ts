@@ -28,3 +28,11 @@ export function start(awb: string, apiKey: string, deadline: number) {
 export const finish = (conversationId: string, deadline: number) => finishWrites(deps(deadline), conversationId);
 
 export const reply = (conversationId: string, text: string, deadline: number) => handleMessage(deps(deadline), conversationId, text);
+
+/** The account for our own TMS key. */
+export async function ownAccount(): Promise<string | null> {
+  const key = process.env.TMS_API_KEY;
+  return key ? saveAccount(getDb(), key) : null;
+}
+
+export { deps as engineDeps };

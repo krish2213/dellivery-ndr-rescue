@@ -240,8 +240,8 @@ async function saveState(db: Pick<Db, "query">, shipmentId: string, s: TmsShipme
   );
 }
 
-/** Finishes stuck writes. Call it on a schedule. `clientFor` builds a client for a TMS account. */
-export async function sweepWrites(db: Db, clientFor: (accountId: string) => Promise<TmsClient>, opts: RunOptions & { limit?: number } = {}): Promise<number> {
+/** Finishes stuck writes. Call it on a schedule. `clientFor` builds a client for a TMS account. Returns the shipments it tried. */
+export async function sweepWrites(db: Db, clientFor: (accountId: string) => Promise<TmsClient>, opts: RunOptions & { limit?: number; deadline?: number } = {}): Promise<string[]> {
   const due = await db.query<{ id: string; account_id: string }>(
     `SELECT s.id, s.account_id FROM shipments s
      JOIN (SELECT shipment_id, min(next_run_at) AS due FROM outbox
@@ -250,6 +250,11 @@ export async function sweepWrites(db: Db, clientFor: (accountId: string) => Prom
      ORDER BY o.due LIMIT $2`,
     [MAX_RUNS, opts.limit ?? 10],
   );
-  for (const { id, account_id } of due) await runShipment(db, await clientFor(account_id), id, opts);
-  return due.length;
+  const tried: string[] = [];
+  for (const { id, account_id } of due) {
+    if (opts.deadline && Date.now() + 2 * (opts.budgetMs ?? 25_000) > opts.deadline) break;
+    await runShipment(db, await clientFor(account_id), id, opts);
+    tried.push(id);
+  }
+  return tried;
 }

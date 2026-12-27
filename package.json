@@ -14,7 +14,8 @@
     "check:live": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/check-live-write.ts",
     "try:ai": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/try-ai.ts",
     "check:hooks": "node --experimental-strip-types --no-warnings scripts/check-live-hooks.ts",
-    "samples:ai": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/samples-ai.ts"
+    "samples:ai": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/samples-ai.ts",
+    "webhook:register": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/register-webhook.ts"
   },
   "dependencies": {
     "next": "16.5.3",

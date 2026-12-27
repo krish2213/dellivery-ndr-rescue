@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { keyedHash } from "../crypto.ts";
-import type { Db } from "../db/types.ts";
+import type { Db, Queryable } from "../db/types.ts";
 import { addTimeline } from "../timeline.ts";
 import type { TmsClient } from "../tms/client.ts";
 import type { Action, ActionName } from "../writes/actions.ts";
@@ -29,7 +29,7 @@ export type EngineDeps = {
   deadline?: number;
 };
 
-type NdrEvent = {
+export type NdrEvent = {
   ndr_id: string; awb: string; brand?: string; reason_code?: string; courier_remark?: string; attempt_no?: number; attempted_at?: string;
   payment_mode?: string; cod_amount?: number; customer?: { name?: string; phone?: string; preferred_language?: string | null };
   address?: { line1?: string; landmark?: string | null; city?: string; pincode?: string }; items?: { name?: string }[];
@@ -58,43 +58,63 @@ const customerHash = (event: NdrEvent) =>
 
 /** How long a confirmed write may wait, mostly for the TMS limit of 30 requests a minute. */
 export const WRITE_WAIT_MS = 75_000;
-const REMINDER_DEFAULT = "2 hours";
+const REMINDER_MINUTES = 120;
+const DEFAULT_REASON = "CUSTOMER_NOT_REACHABLE";
 
-/** Opens a conversation on one AWB. Fetches only that AWB, never the whole feed. */
+/** Reads one NDR from the feed by AWB, never the whole feed. */
+export async function fetchNdr(client: TmsClient, awb: string, deadline: number): Promise<NdrEvent> {
+  const reply = await client.request("GET", `/v1/ndr?awb=${encodeURIComponent(awb)}`, { deadline });
+  if (reply.kind === "rejected") throw reply.status === 401 || reply.status === 403 ? new StartError(401, "Invalid TMS key") : new StartError(404, "Unknown AWB");
+  if (reply.kind === "no_answer") throw new StartError(503, "The TMS is not answering. Please try again.");
+  const events = ((reply.body as { data?: NdrEvent[] } | null)?.data ?? []).filter((e) => e?.awb === awb && e.ndr_id);
+  const event = events.sort((a, b) => String(b.attempted_at ?? "").localeCompare(String(a.attempted_at ?? "")))[0];
+  if (!event) throw new StartError(404, "Unknown AWB");
+  return event;
+}
+
 export async function startConversation(
   deps: EngineDeps, input: { accountId: () => Promise<string>; client: TmsClient; awb: string },
 ): Promise<{ conversationId: string; messages: string[] }> {
-  const { db } = deps;
-  const deadline = deps.deadline ?? Date.now() + 80_000;
-  const reply = await input.client.request("GET", `/v1/ndr?awb=${encodeURIComponent(input.awb)}`, { deadline });
-  if (reply.kind === "rejected") throw new StartError(reply.status === 401 || reply.status === 403 ? 401 : 404, reply.status === 401 || reply.status === 403 ? "Invalid TMS key" : "Unknown AWB");
-  if (reply.kind === "no_answer") throw new StartError(503, "The TMS is not answering. Please try again.");
-  const events = ((reply.body as { data?: NdrEvent[] } | null)?.data ?? []).filter((e) => e?.awb === input.awb && e.ndr_id);
-  const event = events.sort((a, b) => String(b.attempted_at ?? "").localeCompare(String(a.attempted_at ?? "")))[0];
-  if (!event) throw new StartError(404, "Unknown AWB");
+  const event = await fetchNdr(input.client, input.awb, deps.deadline ?? Date.now() + 80_000);
+  return openConversation(deps.db, await input.accountId(), event, deps.now?.() ?? new Date());
+}
 
-  const accountId = await input.accountId();
+/** Saves an NDR once. `isNew` is false if this ndr_id was already known. */
+export async function saveNdr(tx: Queryable, accountId: string, event: NdrEvent) {
+  const [shipment] = await tx.query<{ id: string; status: string; opted_out: boolean }>(
+    `INSERT INTO shipments (account_id, awb, brand, customer, customer_hash, cod_amount, items, payment_mode, address)
+     VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, $8, $9::jsonb)
+     ON CONFLICT (account_id, awb) DO UPDATE SET brand = excluded.brand, customer = excluded.customer RETURNING id, status, opted_out`,
+    [accountId, event.awb, event.brand ?? null, JSON.stringify(event.customer ?? {}), customerHash(event), event.cod_amount ?? null,
+      JSON.stringify(event.items ?? []), event.payment_mode ?? null, JSON.stringify(event.address ?? {})]);
+  const [added] = await tx.query<{ id: string }>(
+    `INSERT INTO ndr_events (account_id, shipment_id, ndr_id, reason_code, courier_remark, attempt_no, attempted_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (account_id, ndr_id) DO NOTHING RETURNING id`,
+    [accountId, shipment.id, event.ndr_id, event.reason_code ?? DEFAULT_REASON, event.courier_remark ?? null, event.attempt_no ?? null, event.attempted_at ?? null]);
+  const [ndr] = added ? [added] : await tx.query<{ id: string }>("SELECT id FROM ndr_events WHERE account_id = $1 AND ndr_id = $2", [accountId, event.ndr_id]);
+  return { shipment, ndrId: ndr.id, isNew: Boolean(added) };
+}
+
+/** Sends the opener. With `onlyFirst`, does nothing if this NDR already has a conversation. */
+export async function openConversation(
+  db: Db, accountId: string, event: NdrEvent, now: Date, options: { onlyFirst?: boolean } = {},
+): Promise<{ conversationId: string; messages: string[] }> {
   const language = openingLanguage(event.customer?.preferred_language, event.address?.city);
-  const reason = event.reason_code ?? "CUSTOMER_NOT_REACHABLE";
-  const hash = customerHash(event);
+  const reason = event.reason_code ?? DEFAULT_REASON;
   const strings = STRINGS[language];
 
   return db.tx(async (tx) => {
-    const [shipment] = await tx.query<{ id: string; status: string; opted_out: boolean }>(
-      `INSERT INTO shipments (account_id, awb, brand, customer, customer_hash, cod_amount, items, payment_mode, address)
-       VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, $8, $9::jsonb)
-       ON CONFLICT (account_id, awb) DO UPDATE SET brand = excluded.brand, customer = excluded.customer RETURNING id, status, opted_out`,
-      [accountId, event.awb, event.brand ?? null, JSON.stringify(event.customer ?? {}), hash, event.cod_amount ?? null,
-        JSON.stringify(event.items ?? []), event.payment_mode ?? null, JSON.stringify(event.address ?? {})]);
-    const [ndr] = await tx.query<{ id: string }>(
-      `INSERT INTO ndr_events (account_id, shipment_id, ndr_id, reason_code, courier_remark, attempt_no, attempted_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (account_id, ndr_id) DO UPDATE SET reason_code = excluded.reason_code RETURNING id`,
-      [accountId, shipment.id, event.ndr_id, reason, event.courier_remark ?? null, event.attempt_no ?? null, event.attempted_at ?? null]);
-    const optedOut = shipment.opted_out || (await tx.query("SELECT 1 FROM opt_outs WHERE account_id = $1 AND customer_hash = $2", [accountId, hash])).length > 0;
+    const { shipment, ndrId } = await saveNdr(tx, accountId, event);
+    // saveNdr updates the shipment row, so a second opener for the same NDR waits here and then sees the first.
+    if (options.onlyFirst) {
+      const [existing] = await tx.query<{ id: string }>("SELECT id FROM conversations WHERE ndr_event_id = $1 LIMIT 1", [ndrId]);
+      if (existing) return { conversationId: existing.id, messages: [] };
+    }
+    const optedOut = shipment.opted_out || (await tx.query("SELECT 1 FROM opt_outs WHERE account_id = $1 AND customer_hash = $2", [accountId, customerHash(event)])).length > 0;
     const returned = shipment.status === "RTO_CONFIRMED";
     const conversationId = randomUUID();
     await tx.query("INSERT INTO conversations (id, shipment_id, ndr_event_id, state, language) VALUES ($1, $2, $3, $4, $5)",
-      [conversationId, shipment.id, ndr.id, optedOut ? "opted_out" : returned ? "rto_confirmed" : "opened", language]);
+      [conversationId, shipment.id, ndrId, optedOut ? "opted_out" : returned ? "rto_confirmed" : "opened", language]);
     await addTimeline(tx, { shipmentId: shipment.id, conversationId, type: "conversation_started", detail: { reason, language, optedOut } });
     if (optedOut) return { conversationId, messages: [] };
 
@@ -105,11 +125,38 @@ export async function startConversation(
       strings.stopHint,
     ].join(" ");
     await tx.query("INSERT INTO messages (conversation_id, sender, body) VALUES ($1, 'bot', $2)", [conversationId, text]);
-    await tx.query(
-      `INSERT INTO reminders (conversation_id, due_at) VALUES ($1,
-         now() + coalesce((SELECT reminder_after FROM brand_configs WHERE brand = $2), $3::interval))`,
-      [conversationId, event.brand ?? "", REMINDER_DEFAULT]);
+    if (!returned) {
+      await tx.query("INSERT INTO reminders (conversation_id, due_at) VALUES ($1, $2::timestamptz + $3::int * interval '1 minute')",
+        [conversationId, now.toISOString(), REMINDER_MINUTES]);
+    }
     return { conversationId, messages: [text] };
+  });
+}
+
+/**
+ * Sends the one reminder. Does nothing after a reply, opt-out, closure or takeover, or if it was already sent.
+ * With `early`, it does not wait for the due time.
+ */
+export async function sendReminder(db: Db, conversationId: string, now: Date, early = false): Promise<string | null> {
+  const c = await loadConversation(db, conversationId);
+  if (!c || c.opted_out || c.customer_out) return null;
+  const strings = STRINGS[c.language];
+  const text = [
+    strings.reminder(c.brand ?? "Dellivery", c.items[0]?.name ?? c.awb),
+    strings.opener[openerFor(c.reason_code ?? DEFAULT_REASON, c.courier_remark)], strings.stopHint,
+  ].join(" ");
+  return db.tx(async (tx) => {
+    // Same row lock as an incoming message, so a reply and a reminder cannot cross.
+    const [open] = await tx.query("SELECT 1 FROM conversations WHERE id = $1 AND state = 'opened' AND NOT bot_paused AND (busy_until IS NULL OR busy_until < clock_timestamp()) FOR UPDATE", [conversationId]);
+    if (!open) return null;
+    const [mine] = await tx.query(
+      `UPDATE reminders SET status = 'sent', sent_at = $2 WHERE conversation_id = $1 AND status = 'scheduled' AND (due_at <= $2 OR $3::boolean)
+       AND NOT EXISTS (SELECT 1 FROM messages WHERE conversation_id = $1 AND sender <> 'bot') RETURNING conversation_id`,
+      [conversationId, now.toISOString(), early]);
+    if (!mine) return null;
+    await tx.query("INSERT INTO messages (conversation_id, sender, body) VALUES ($1, 'bot', $2)", [conversationId, text]);
+    await addTimeline(tx, { shipmentId: c.shipment_id, conversationId, type: "reminder_sent", detail: { early } });
+    return text;
   });
 }
 
@@ -230,7 +277,8 @@ class Turn {
     this.messageId = messageId;
     this.deadline = deadline;
     this.now = now;
-    this.attention = c.attention_reason;
+    // They answered after all.
+    this.attention = c.attention_reason === "no_response" ? null : c.attention_reason;
   }
 
   private get t() {
