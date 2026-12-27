@@ -7,21 +7,29 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "probe:tms": "node --experimental-strip-types --no-warnings scripts/probe-tms.ts"
+    "probe:tms": "node --experimental-strip-types --no-warnings scripts/probe-tms.ts",
+    "test": "vitest run",
+    "test:neon": "vitest run --config vitest.neon.config.mts",
+    "db:migrate": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/migrate.ts",
+    "check:live": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/check-live-write.ts"
   },
   "dependencies": {
     "next": "16.5.3",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

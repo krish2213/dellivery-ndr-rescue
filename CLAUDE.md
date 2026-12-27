@@ -2,7 +2,7 @@
 
 # Dellivery NDR agent
 
-The spec is [BATTLE_PLAN.md](BATTLE_PLAN.md). Corrections to it: [docs/pack-findings.md](docs/pack-findings.md) and [docs/tms-findings.md](docs/tms-findings.md). Where they disagree with the plan, the findings win.
+Read [docs/pack-findings.md](docs/pack-findings.md) and [docs/tms-findings.md](docs/tms-findings.md) first. Where they disagree with any plan or spec, the findings win.
 
 **The LLM understands the customer. Code decides, writes and proves it.**
 
