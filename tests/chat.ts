@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "../lib/db/types.ts";
-import { handleMessage, startConversation, type EngineDeps } from "../lib/agent/engine.ts";
+import { finishWrites, handleMessage, startConversation, type EngineDeps } from "../lib/agent/engine.ts";
 import type { Llm } from "../lib/agent/llm.ts";
 import type { Draft } from "../lib/agent/types.ts";
 import { clientForAccount, saveAccount } from "../lib/tms/accounts.ts";
@@ -35,6 +35,7 @@ export async function openChat(db: Db, options: ChatOptions = {}) {
   const started = await startConversation(deps, { awb, client: await clientFor(accountId), accountId: async () => accountId });
   const id = started.conversationId;
   return {
+    deps, finish: () => finishWrites(deps, id),
     id, awb, tms, shipment, accountId, day, opener: started.messages,
     say: async (text: string) => (await handleMessage(deps, id, text))!,
     all: async (...texts: string[]) => {

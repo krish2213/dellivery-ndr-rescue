@@ -14,6 +14,16 @@ const CITY_NAMES: [string, RegExp][] = [
 export const cityOfPincode = (pincode: string) => CITY_PREFIX[pincode.slice(0, 3)] ?? null;
 const cityNamed = (text: string) => CITY_NAMES.find(([, pattern]) => pattern.test(text.trim()))?.[0] ?? null;
 
+/** Splits "Sector 21 Mumbai" into "Sector 21" and Mumbai. */
+function splitCity(text: string): { rest: string; city: string | null } {
+  const all = text.split(" ");
+  for (const n of [2, 1]) {
+    const city = all.length >= n ? cityNamed(all.slice(-n).join(" ")) : null;
+    if (city) return { rest: tidy(all.slice(0, -n).join(" ")), city };
+  }
+  return { rest: text, city: null };
+}
+
 /** Words that mark a piece of text as an address. */
 export const ADDRESS_HINT =
   /\b(?:flat|house|h\.?\s?no|plot|door|sector|street|road|rd|nagar|colony|lane|cross|apartments?|apts?|block|floor|gali|mohalla|layout|phase|extension|enclave|vihar|society|towers?|building|bldg|landmark|near|opposite|opp|behind|beside|next\s+to|ke\s+paas|ke\s+pass|ke\s+saa?mne|ke\s+peeche|mandir|temple|chowk|kitta|pakkathula|pakkathil|theru|makaan)\b|मकान|गली|नगर|कॉलोनी|सेक्टर|के\s+पास|के\s+सामने|के\s+पीछे|मंदिर|फ्लैट|रोड|தெரு|நகர்|வீட்டு\s*எண்|அருகில்|எதிரில்|சாலை|கோவில்|பிளாட்/i;
@@ -26,12 +36,15 @@ const LINE_LEAD = /^(?:(?:sorry|yes|no|haan|nahi|please|it\s+is|it's|its|change|
 const ADDRESS_WORD_LEAD = /^.*?(?:\baddress|\bpata|पता|முகவரி)(?:\s+(?:is|hai|to|as|should\s+be|है))?\s*[:,-]?\s*/i;
 const SCHEDULE = /[,\s]+(?:(?:and|aur|please|pls|then|और)\s+)*(?:deliver|bring|come|send|bhej|kal|parso|tomorrow|today|aaj|day\s+after|naalai|कल|परसों|நாளை)(?=[\s,.]|$).*$/i;
 
+/** What the last question asked for. "landmark" = we said one can be added. */
+export type Awaiting = "address" | "pincode" | "landmark";
 export type FoundAddress = { parts: AddressParts; start: number; end: number };
 
 const tidy = (text: string) => text.replace(/^[\s,:;-]+|[\s,:;-]+$/g, "").replace(/\s+/g, " ");
 
 /** `awaiting` is what we asked for. After asking for an address, free text counts as one. */
-export function findAddress(text: string, awaiting?: "address" | "pincode"): FoundAddress | null {
+export function findAddress(text: string, awaiting?: Awaiting): FoundAddress | null {
+  if (awaiting === "landmark") return findAddress(text) ?? shortLandmark(text);
   const expecting = awaiting === "address";
   const pin = findPincode(text, awaiting !== undefined);
   let end = pin ? pin.index : text.length;
@@ -84,11 +97,16 @@ export function findAddress(text: string, awaiting?: "address" | "pincode"): Fou
     if (name) parts.landmark = before?.[2] ? `${before[2].toLowerCase()} ${name}` : name;
     area = `${area.slice(0, found.index)}, ${area.slice(found.index + found[0].length)}`;
   }
+  if (parts.landmark) {
+    const { rest, city } = splitCity(parts.landmark);
+    if (city && rest) Object.assign(parts, { landmark: rest, city });
+  }
   const pieces = area.split(",").map(tidy).filter(Boolean);
-  const city = pieces.length ? cityNamed(pieces[pieces.length - 1]) : null;
+  const { rest, city } = splitCity(pieces.at(-1) ?? "");
   if (city) {
     parts.city = city;
     pieces.pop();
+    if (rest) pieces.push(rest);
   }
   const line1 = pieces.join(", ");
   // Without a number or an address word, what is left is chat ("my house is"), not an address line.
@@ -96,8 +114,23 @@ export function findAddress(text: string, awaiting?: "address" | "pincode"): Fou
   if (pin) {
     parts.pincode = pin.value;
     end = pin.index + pin.raw.length;
+    // "... Mumbai 400021 near SBI ATM"
+    const tail = /^[^.।!?;\n]*/.exec(text.slice(end))![0].replace(SCHEDULE, "");
+    const extra = parts.landmark ? null : findAddress(tail);
+    if (extra?.parts.landmark && !extra.parts.line1 && !extra.parts.pincode) {
+      parts.landmark = extra.parts.landmark;
+      parts.city ??= extra.parts.city;
+      end += tail.length;
+    }
   }
   return Object.keys(parts).length ? { parts, start, end } : null;
+}
+
+/** "SBI ATM", sent right after we said a landmark can be added. */
+function shortLandmark(text: string): FoundAddress | null {
+  const name = tidy(text.replace(/[.!।]+\s*$/, ""));
+  if (!/\p{L}{2}/u.test(name) || /[?<>,\n]/.test(name) || name.split(/\s+/).length > 5) return null;
+  return { parts: { landmark: name }, start: 0, end: text.length };
 }
 
 function findPincode(text: string, expecting: boolean): { value: string; raw: string; index: number } | null {

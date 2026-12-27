@@ -68,7 +68,8 @@ export async function getResult(db: Db, decisionId: string): Promise<WriteResult
  * shipment never overlap. The time budget is shorter than the lease, so the lease outlives every request.
  */
 export async function runShipment(db: Db, tms: TmsClient, shipmentId: string, opts: RunOptions = {}): Promise<void> {
-  const { budgetMs = 25_000, leaseMs = 90_000 } = opts;
+  const { budgetMs = 25_000 } = opts;
+  const leaseMs = opts.leaseMs ?? Math.max(90_000, budgetMs * 2);
   if (leaseMs < budgetMs * 2) throw new Error("The lease must be at least twice the time budget");
   const waitUntil = Date.now() + budgetMs;
   const token = randomUUID();

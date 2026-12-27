@@ -29,6 +29,7 @@ type Strings = {
   askPincodeInvalid: string;
   askPincodeMissing: string;
   askPincodeUnserviceable: (pincode: string) => string;
+  canAddLandmark: string;
   askChange: string;
   askChoice: string;
   noted: string;
@@ -86,6 +87,7 @@ export const STRINGS: Record<Language, Strings> = {
     askPincodeInvalid: "That pincode does not look right; it should have 6 digits. I have kept the rest of your address. What is the correct pincode?",
     askPincodeMissing: "Thank you. What is the 6-digit pincode for this address?",
     askPincodeUnserviceable: (pin) => `Sorry, we do not deliver to pincode ${pin}. Is there another address or pincode we can use?`,
+    canAddLandmark: "You can also add a landmark.",
     askChange: "No problem. What should I change?",
     askChoice: "Should we deliver it again, or return it to the seller?",
     noted: "I have noted your request. Our team will confirm it with you.",
@@ -138,6 +140,7 @@ export const STRINGS: Record<Language, Strings> = {
     askPincodeInvalid: "Yeh pincode sahi nahi lag raha, 6 digit hone chahiye. Baaki address maine rakh liya hai. Sahi pincode kya hai?",
     askPincodeMissing: "Dhanyavaad. Is address ka 6 digit ka pincode kya hai?",
     askPincodeUnserviceable: (pin) => `Maaf kijiye, pincode ${pin} par hum deliver nahi karte. Koi doosra address ya pincode hai?`,
+    canAddLandmark: "Aap landmark bhi bata sakte hain.",
     askChange: "Koi baat nahi. Kya badalna hai?",
     askChoice: "Dobara deliver karein, ya seller ko return kar dein?",
     noted: "Maine aapki request note kar li hai. Hamari team aapko confirm karegi.",
@@ -191,6 +194,7 @@ export const STRINGS: Record<Language, Strings> = {
     askPincodeInvalid: "यह पिनकोड सही नहीं लग रहा, इसमें 6 अंक होने चाहिए। बाकी पता मैंने रख लिया है। सही पिनकोड क्या है?",
     askPincodeMissing: "धन्यवाद। इस पते का 6 अंकों का पिनकोड क्या है?",
     askPincodeUnserviceable: (pin) => `माफ़ कीजिए, पिनकोड ${pin} पर हम डिलीवरी नहीं करते। क्या कोई दूसरा पता या पिनकोड है?`,
+    canAddLandmark: "आप लैंडमार्क भी बता सकते हैं।",
     askChange: "कोई बात नहीं। क्या बदलना है?",
     askChoice: "दोबारा डिलीवर करें, या विक्रेता को लौटा दें?",
     noted: "मैंने आपका अनुरोध नोट कर लिया है। हमारी टीम आपको पुष्टि करेगी।",
@@ -244,6 +248,7 @@ export const STRINGS: Record<Language, Strings> = {
     askPincodeInvalid: "இந்த பின்கோடு சரியாக இல்லை, 6 இலக்கங்கள் இருக்க வேண்டும். மற்ற முகவரியை வைத்துள்ளேன். சரியான பின்கோடு என்ன?",
     askPincodeMissing: "நன்றி. இந்த முகவரியின் 6 இலக்க பின்கோடு என்ன?",
     askPincodeUnserviceable: (pin) => `மன்னிக்கவும், பின்கோடு ${pin}-க்கு நாங்கள் டெலிவரி செய்வதில்லை. வேறு முகவரி அல்லது பின்கோடு உள்ளதா?`,
+    canAddLandmark: "அடையாள இடத்தையும் சேர்க்கலாம்.",
     askChange: "பரவாயில்லை. எதை மாற்ற வேண்டும்?",
     askChoice: "மீண்டும் டெலிவரி செய்யட்டுமா, அல்லது விற்பனையாளருக்குத் திருப்பி அனுப்பட்டுமா?",
     noted: "உங்கள் கோரிக்கையைக் குறித்துக்கொண்டேன். எங்கள் குழு உங்களுக்கு உறுதி செய்யும்.",
@@ -296,6 +301,7 @@ export const STRINGS: Record<Language, Strings> = {
     askPincodeInvalid: "Indha pincode sariyaa illa, 6 digit irukkanum. Matha address-a vechirukken. Sariyaana pincode enna?",
     askPincodeMissing: "Nandri. Indha address-oda 6 digit pincode enna?",
     askPincodeUnserviceable: (pin) => `Mannikkavum, pincode ${pin}-ku naanga deliver panradhu illa. Vera address illa pincode irukka?`,
+    canAddLandmark: "Landmark-um serkkalaam.",
     askChange: "Paravaailla. Edha maathanum?",
     askChoice: "Marubadiyum deliver pannattuma, illa seller-ku return pannattuma?",
     noted: "Unga request-a note panniten. Enga team ungalukku confirm pannuvaanga.",

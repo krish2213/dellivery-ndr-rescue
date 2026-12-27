@@ -1,4 +1,4 @@
-import { ADDRESS_HINT, findAddress } from "./address.ts";
+import { ADDRESS_HINT, findAddress, type Awaiting } from "./address.ts";
 import type { AddressParts } from "./types.ts";
 
 export type Masked = { masked: string; address: AddressParts | null };
@@ -14,7 +14,7 @@ const westernDigits = (text: string) =>
  * Replaces phones, emails, names, addresses and long numbers with placeholders. Only `masked` may leave this server.
  * If something looks like an address but cannot be parsed, the whole sentence is hidden.
  */
-export function maskMessage(raw: string, options: { names?: string[]; keep?: string[]; expecting?: "address" | "pincode" } = {}): Masked {
+export function maskMessage(raw: string, options: { names?: string[]; keep?: string[]; expecting?: Awaiting } = {}): Masked {
   let n = 0;
   const token = (kind: string) => `<${kind}_${++n}>`;
   let text = westernDigits(raw.normalize("NFC"))

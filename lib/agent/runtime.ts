@@ -4,7 +4,7 @@ import { keyedHash } from "../crypto.ts";
 import { clientForAccount, saveAccount } from "../tms/accounts.ts";
 import { TmsClient } from "../tms/client.ts";
 import { postgresRateLimiter } from "../tms/rate-limiter.ts";
-import { handleMessage, startConversation, type EngineDeps } from "./engine.ts";
+import { finishWrites, handleMessage, startConversation, type EngineDeps } from "./engine.ts";
 import { createLlm, providersFromEnv, type Llm } from "./llm.ts";
 
 let llm: Llm | null | undefined;
@@ -23,5 +23,8 @@ export function start(awb: string, apiKey: string, deadline: number) {
   const client = new TmsClient({ apiKey, limiter: postgresRateLimiter(d.db, keyedHash("tms-key", apiKey)) });
   return startConversation(d, { awb, client, accountId: () => saveAccount(d.db, apiKey) });
 }
+
+/** For after(): retries whatever the reply could not finish, with the same idempotency keys. */
+export const finish = (conversationId: string, deadline: number) => finishWrites(deps(deadline), conversationId);
 
 export const reply = (conversationId: string, text: string, deadline: number) => handleMessage(deps(deadline), conversationId, text);

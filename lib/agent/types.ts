@@ -34,6 +34,12 @@ export type Draft = {
   /** Address collected so far. */
   address?: AddressParts;
   awaiting?: "address" | "pincode";
+  /** We said a landmark can be added; a short reply is one. */
+  landmarkOffered?: boolean;
+  /** A pincode already found serviceable, so it is not looked up twice. */
+  servedPincode?: string;
+  /** A confirmed choice whose write is not proven yet. */
+  unsettled?: string;
   unclear?: number;
   notOrdered?: boolean;
   disputed?: boolean;

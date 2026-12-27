@@ -9,13 +9,13 @@ import type { Db } from "../db/types.ts";
 import { addTimeline } from "../timeline.ts";
 import type { TmsClient } from "../tms/client.ts";
 import type { Action, ActionName } from "../writes/actions.ts";
-import { confirmAndWrite, type WriteResult } from "../writes/execute.ts";
+import { confirmAndWrite, getResult, MAX_RUNS, runShipment, type WriteResult } from "../writes/execute.ts";
 import { cityOfPincode, correctNumber, maskLine } from "./address.ts";
 import { lastDate, requestedDate, resolveDate } from "./dates.ts";
 import { isSafeReply } from "./guard.ts";
 import type { Llm } from "./llm.ts";
 import { maskMessage } from "./privacy.ts";
-import { hasRomanIndianWord, isExactStop, isPlainYes, languageOf, parseRules } from "./rules.ts";
+import { hasRomanIndianWord, isExactStop, isPlainYes, isSmallTalk, isYesEmoji, languageOf, parseRules } from "./rules.ts";
 import { openerFor, openingLanguage, STRINGS, when } from "./templates.ts";
 import type { AddressParts, Draft, Intent, Language, Understanding } from "./types.ts";
 
@@ -56,6 +56,8 @@ const SANDBOX_AWB = /^DLVS[0-9A-F]{8}$/;
 const customerHash = (event: NdrEvent) =>
   keyedHash("customer", SANDBOX_AWB.test(event.awb) || !event.customer?.phone ? `awb:${event.awb}` : event.customer.phone.replace(/\D/g, "").slice(-10));
 
+/** How long a confirmed write may wait, mostly for the TMS limit of 30 requests a minute. */
+export const WRITE_WAIT_MS = 75_000;
 const REMINDER_DEFAULT = "2 hours";
 
 /** Opens a conversation on one AWB. Fetches only that AWB, never the whole feed. */
@@ -63,7 +65,7 @@ export async function startConversation(
   deps: EngineDeps, input: { accountId: () => Promise<string>; client: TmsClient; awb: string },
 ): Promise<{ conversationId: string; messages: string[] }> {
   const { db } = deps;
-  const deadline = deps.deadline ?? Date.now() + 25_000;
+  const deadline = deps.deadline ?? Date.now() + 80_000;
   const reply = await input.client.request("GET", `/v1/ndr?awb=${encodeURIComponent(input.awb)}`, { deadline });
   if (reply.kind === "rejected") throw new StartError(reply.status === 401 || reply.status === 403 ? 401 : 404, reply.status === 401 || reply.status === 403 ? "Invalid TMS key" : "Unknown AWB");
   if (reply.kind === "no_answer") throw new StartError(503, "The TMS is not answering. Please try again.");
@@ -116,17 +118,17 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 /** Handles one customer message and returns our replies. Null if the conversation does not exist. */
 export async function handleMessage(deps: EngineDeps, conversationId: string, text: string): Promise<string[] | null> {
   const { db } = deps;
-  const deadline = deps.deadline ?? Date.now() + 50_000;
+  const deadline = deps.deadline ?? Date.now() + 230_000;
   if (!(await db.query("SELECT 1 FROM conversations WHERE id = $1", [conversationId])).length) return null;
 
   // One message at a time, so two quick replies cannot both act on the same question.
   const token = randomUUID();
   for (;;) {
     const [mine] = await db.query(
-      `UPDATE conversations SET busy_token = $2, busy_until = clock_timestamp() + interval '70 seconds'
+      `UPDATE conversations SET busy_token = $2, busy_until = clock_timestamp() + interval '290 seconds'
        WHERE id = $1 AND (busy_until IS NULL OR busy_until < clock_timestamp()) RETURNING id`, [conversationId, token]);
     if (mine) break;
-    if (Date.now() > deadline - 15_000) throw new Error("The conversation is busy");
+    if (Date.now() > deadline - 100_000) throw new Error("The conversation is busy");
     await sleep(150);
   }
   try {
@@ -149,6 +151,58 @@ export async function handleMessage(deps: EngineDeps, conversationId: string, te
   }
 }
 
+/** Lists conversations on this shipment whose confirmed write is still unproven. */
+const unsettled = (db: Db, where: string, value: string) =>
+  db.query<{ id: string; decision_id: string }>(`SELECT id, draft->>'unsettled' AS decision_id FROM conversations WHERE ${where} = $1 AND draft ? 'unsettled'`, [value]);
+
+/**
+ * Keeps retrying a conversation's unfinished writes, with their original keys, until they are proven or time runs out.
+ * Then tells the customer. Call it after the reply has been sent, and from the scheduled job.
+ */
+export async function finishWrites(deps: EngineDeps, conversationId: string): Promise<void> {
+  const { db } = deps;
+  const deadline = deps.deadline ?? Date.now() + 30_000;
+  for (;;) {
+    const [open] = await db.query<{ shipment_id: string; account_id: string }>(
+      `SELECT s.id AS shipment_id, s.account_id FROM conversations c JOIN shipments s ON s.id = c.shipment_id
+       WHERE c.id = $1 AND EXISTS (SELECT 1 FROM outbox o WHERE o.shipment_id = s.id AND o.status IN ('pending','sending','unknown') AND o.runs < $2)`,
+      [conversationId, MAX_RUNS]);
+    if (!open) break;
+    const budgetMs = Math.min(WRITE_WAIT_MS, (deadline - Date.now()) / 2);
+    if (budgetMs < 5_000) return; // the scheduled job takes over
+    await runShipment(db, await deps.clientFor(open.account_id), open.shipment_id, { budgetMs });
+    const [left] = await db.query("SELECT 1 FROM outbox WHERE shipment_id = $1 AND status IN ('pending','sending','unknown')", [open.shipment_id]);
+    if (left) await sleep(Math.min(15_000, Math.max(0, deadline - Date.now())));
+  }
+  await announceSettled(deps, "id", conversationId);
+}
+
+/** Sends "Done" for writes that were proven after we had only said "noted". */
+export async function announceSettled(deps: EngineDeps, where: "id" | "shipment_id", value: string): Promise<number> {
+  const { db } = deps;
+  let sent = 0;
+  for (const { id, decision_id } of await unsettled(db, where, value)) {
+    const result = await getResult(db, decision_id);
+    if (result.outcome === "uncertain") continue;
+    const c = await loadConversation(db, id);
+    const rows = await db.query<{ action: ActionName; payload: Record<string, unknown> }>(
+      "SELECT o.action, o.payload FROM outbox o JOIN decisions d ON d.id = $1 WHERE o.decision_id = d.id OR o.id = ANY(d.joined_outbox_ids)", [decision_id]);
+    const turn = new Turn(deps, c, "", 0, deps.now?.() ?? new Date());
+    const silent = c.opted_out || c.customer_out || c.bot_paused || result.outcome !== "confirmed";
+    const text = silent ? "" : turn.done(rows.map((r) => ({ action: r.action, ...r.payload }) as Action)).join(" ");
+    await db.tx(async (tx) => {
+      // Only one caller gets to announce it.
+      const [mine] = await tx.query(
+        "UPDATE conversations SET draft = draft - 'unsettled', state = $2, attention_reason = $3, updated_at = now() WHERE id = $1 AND draft->>'unsettled' = $4 RETURNING id",
+        [id, c.state, result.outcome === "confirmed" ? null : "write_failed", decision_id]);
+      if (!mine || !text) return;
+      await tx.query("INSERT INTO messages (conversation_id, sender, body) VALUES ($1, 'bot', $2)", [id, text]);
+      sent++;
+    });
+  }
+  return sent;
+}
+
 async function loadConversation(db: Db, id: string): Promise<Conversation> {
   const [row] = await db.query<Conversation>(
     `SELECT c.id, c.state, c.language, c.draft, c.bot_paused, c.attention_reason, c.shipment_id, s.account_id, s.awb, s.brand, s.customer,
@@ -158,6 +212,7 @@ async function loadConversation(db: Db, id: string): Promise<Conversation> {
   return row;
 }
 
+const mentions = (line1: string, city?: string) => Boolean(city && line1.toLowerCase().includes(city.toLowerCase()));
 const isAction = <N extends ActionName>(name: N) => (a: Action): a is Extract<Action, { action: N }> => a.action === name;
 
 class Turn {
@@ -186,15 +241,17 @@ class Turn {
     const { c } = this;
     const { draft } = c;
     if (isExactStop(text)) return this.optOut();
-    if (isPlainYes(text) && draft.pending && !draft.awaiting) {
+    if ((isPlainYes(text) || isYesEmoji(text)) && draft.pending && !draft.awaiting) {
       this.setLanguage(languageOf(text));
       return this.write();
     }
 
+    const offered = draft.landmarkOffered && !isSmallTalk(text) ? ("landmark" as const) : undefined;
+    draft.landmarkOffered = undefined;
     const { masked, address } = maskMessage(text, {
       names: c.customer.name ? [c.customer.name] : [],
       keep: [c.brand ?? "", ...c.items.map((i) => i.name ?? "")],
-      expecting: isPlainYes(text) || this.looksLikeRequest(text) ? undefined : draft.awaiting,
+      expecting: isPlainYes(text) || this.looksLikeRequest(text) ? undefined : (draft.awaiting ?? offered),
     });
     const rules = parseRules(text, masked);
     const ai = this.deps.llm
@@ -205,6 +262,11 @@ class Turn {
     if (ai && address) {
       u.day ??= rules.day;
       u.slot ??= rules.slot;
+    }
+    // An opt-out cannot be undone, so the AI alone may not turn an insult into one.
+    if (ai && rules.abusive && !rules.explicitOptOut && ai.intents.includes("opt_out")) {
+      u.intents = ai.intents.filter((i) => i !== "opt_out");
+      u.abusive = true;
     }
     this.understanding = u;
     this.setLanguage(messageLanguage(text, masked, ai?.language ?? null));
@@ -373,12 +435,19 @@ class Turn {
     }
     if (!next.pincode) return ask(t.askPincodeMissing);
     if (!/^[1-9]\d{5}$/.test(next.pincode)) return ask(t.askPincodeInvalid);
-    if (!(await this.isServiceable(next.pincode))) return ask(t.askPincodeUnserviceable(next.pincode));
+    if (draft.servedPincode !== next.pincode) {
+      if (!(await this.isServiceable(next.pincode))) return ask(t.askPincodeUnserviceable(next.pincode));
+      draft.servedPincode = next.pincode;
+    }
 
     const pinCity = cityOfPincode(next.pincode);
     const statedCity = found.city ?? next.city ?? saved.city;
     const notes = pinCity && statedCity && pinCity !== statedCity ? [t.cityMismatch(next.pincode, pinCity, statedCity)] : [];
     draft.awaiting = undefined;
+    if (!next.landmark) {
+      draft.landmarkOffered = true;
+      notes.push(t.canAddLandmark);
+    }
     return {
       action: { action: "address", line1: next.line1, landmark: next.landmark ?? null, city: pinCity ?? statedCity, pincode: next.pincode },
       notes,
@@ -398,7 +467,7 @@ class Turn {
       case "reattempt": return t.toReattempt(when(c.language, action.date, action.slot));
       case "address": {
         const typed = c.draft.address?.line1 === action.line1 && action.line1 !== c.address.line1;
-        return t.toAddress([typed ? action.line1 : maskLine(action.line1), action.landmark, `${action.city ?? ""} ${action.pincode}`.trim()].filter(Boolean).join(", "));
+        return t.toAddress([typed ? action.line1 : maskLine(action.line1), action.landmark, `${mentions(action.line1, action.city) ? "" : (action.city ?? "")} ${action.pincode}`.trim()].filter(Boolean).join(", "));
       }
       case "payment-mode": return t.toPrepaid;
       default: return t.toReturn;
@@ -448,11 +517,10 @@ class Turn {
     const { c, t } = this;
     const { draft } = c;
     const actions = draft.pending!;
-    const budgetMs = Math.max(3_000, Math.min(20_000, (this.deadline - Date.now() - 2_000) / 2));
     const result = await confirmAndWrite(this.deps.db, await this.deps.clientFor(c.account_id), {
       shipmentId: c.shipment_id, conversationId: c.id, messageId: this.messageId, actions,
       evidence: { understoodBy: this.understanding?.source ?? "plain yes", readBack: actions.map((a) => a.action) },
-    }, { budgetMs });
+    }, this.writeBudget());
 
     draft.pending = undefined;
     draft.awaiting = undefined;
@@ -469,10 +537,16 @@ class Turn {
     }
     c.state = "needs_human";
     this.attention = result.outcome === "rejected" ? "write_failed" : "write_unknown";
+    if (result.outcome === "uncertain") draft.unsettled = result.decisionId;
     return [t.noted];
   }
 
-  private done(actions: Action[]): string[] {
+  /** Long enough to wait out a full minute of 429s. Halved, because waiting for the lease can take as long again. */
+  private writeBudget() {
+    return { budgetMs: Math.max(3_000, Math.min(WRITE_WAIT_MS, (this.deadline - Date.now() - 2_000) / 2)) };
+  }
+
+  done(actions: Action[]): string[] {
     const { c, t } = this;
     if (this.attention?.startsWith("write_")) this.attention = null;
     c.draft.address = undefined;
@@ -521,11 +595,10 @@ class Turn {
     const { c } = this;
     c.draft = {};
     c.state = "opted_out";
-    const budgetMs = Math.max(3_000, Math.min(20_000, (this.deadline - Date.now() - 2_000) / 2));
     // Our own opt-out is saved first and holds even if the TMS does not answer; the sweep finishes the TMS write.
     const result = await confirmAndWrite(this.deps.db, await this.deps.clientFor(c.account_id), {
       shipmentId: c.shipment_id, conversationId: c.id, messageId: this.messageId, actions: [{ action: "opt-out" }], evidence: { rule: "opt-out" },
-    }, { budgetMs });
+    }, this.writeBudget());
     this.attention = result.outcome === "confirmed" ? null : "write_unknown";
     return [this.t.optedOut];
   }

@@ -16,6 +16,8 @@ export function isPlainYes(text: string): boolean {
   const all = words(text);
   return all.length > 0 && all.length <= 6 && all.some((w) => YES.has(w)) && all.every((w) => YES.has(w) || YES_FILLER.has(w));
 }
+/** Only a thumbs-up, OK hand, tick or folded hands. Counts as yes only while a question waits for one. */
+export const isYesEmoji = (text: string) => /^(?:(?:\u{1F44D}|\u{1F44C}|\u{2705}|\u{1F64F})[\u{1F3FB}-\u{1F3FF}\uFE0F]*\s*)+$/u.test(text.trim());
 const startsWithYes = (text: string) => YES.has(words(text)[0] ?? "");
 
 const STOP = new Set([
@@ -113,6 +115,13 @@ const HINGLISH = new Set("hai hain ho hoon nahi nahin kya kyun kyu kaise kab kau
 const TANGLISH = new Set("naalai nalaikku naalaiku nalaiku marunaal kaalai kaalaila maalai maalaila madhiyam vaanga vanga anuppunga anuppu venum vendam venda illa illai irukku panna pannunga panren pannalama enna eppo naan enaku enakku unga ungal sari seri aama aamaa inga veetla veedu kudunga mudiyuma romba thevai varala yaarum yaar innaiku innikku podhum kondu".split(" "));
 const NEUTRAL = new Set("stop ok okay yes no hi hello hey upi sorry thanks please hmm num addr pin lmk phone name email cod".split(" "));
 
+/** Also English words, so they only count next to a clear Hindi word. */
+const ALSO_ENGLISH = new Set("do me main to log hi the are par bas teen".split(" "));
+const hinglishWords = (all: string[]) => {
+  const hits = all.filter((w) => HINGLISH.has(w));
+  return hits.some((w) => !ALSO_ENGLISH.has(w)) ? hits.length : 0;
+};
+
 /** Null when the message does not show a language: "STOP", a pincode, an address. Expects masked text. */
 export function languageOf(masked: string): Language | null {
   const text = masked.replace(/<[A-Z]+_\d+>/g, " ");
@@ -120,15 +129,20 @@ export function languageOf(masked: string): Language | null {
   if (/\p{Script=Devanagari}/u.test(text)) return "hi";
   const all = words(text).filter((w) => /^[a-z]+$/.test(w) && !NEUTRAL.has(w));
   if (!all.length) return null;
-  const share = (set: Set<string>) => all.filter((w) => set.has(w)).length / all.length;
-  const [hindi, tamil] = [share(HINGLISH), share(TANGLISH)];
+  const [hindi, tamil] = [hinglishWords(all) / all.length, all.filter((w) => TANGLISH.has(w)).length / all.length];
   if (tamil > hindi && tamil >= 0.2) return "tanglish";
   if (hindi >= 0.25) return "hinglish";
   return all.some((w) => w.length > 2) ? "en" : null;
 }
 
 /** True if a Latin-script message has at least one common Hindi or Tamil word. */
-export const hasRomanIndianWord = (masked: string) => words(masked).some((w) => HINGLISH.has(w) || TANGLISH.has(w));
+export const hasRomanIndianWord = (masked: string) => {
+  const all = words(masked);
+  return hinglishWords(all) > 0 || all.some((w) => TANGLISH.has(w));
+};
+
+/** Only words that carry no place name, such as "theek nahi" or "hello". */
+export const isSmallTalk = (text: string) => words(text).every((w) => HINGLISH.has(w) || TANGLISH.has(w) || NEUTRAL.has(w) || YES.has(w) || YES_FILLER.has(w));
 
 /** `text` is the raw message: this runs locally. `masked` is only used to detect the language. */
 export function parseRules(text: string, masked = text): Understanding & { explicitOptOut: boolean } {
