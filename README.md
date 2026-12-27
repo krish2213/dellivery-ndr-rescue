@@ -198,3 +198,10 @@ The rescue figure comes from our own test chats. It is not a forecast. "Rescued"
 - **One reminder.** It goes out after 2 hours by default, and never after a reply, opt-out, closure or takeover.
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the trade-offs.
+
+## AI usage log
+
+- **Claude:** planning, research and code review.
+- **Claude Code:** most of the code, refactors, tests and first drafts of the docs.
+- **Me:** project direction, code tweaks, accounts and deployment, and testing the live app.
+- **Inside the product:** Gemini and Groq read customer messages. Code makes the decisions.
