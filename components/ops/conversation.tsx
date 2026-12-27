@@ -13,7 +13,8 @@ export function Conversation({ detail, onChange }: { detail: CaseDetail; onChang
   const end = useRef<HTMLDivElement>(null);
   const state = STATES[detail.state] ?? { label: detail.state, tone: "neutral" as const };
   const last = detail.messages.at(-1)?.id;
-  useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [last]);
+  // Braces matter: scrollIntoView returns a promise in new browsers, and React would call it as a cleanup.
+  useEffect(() => { void end.current?.scrollIntoView({ block: "nearest" }); }, [last]);
 
   const act = async (body: Record<string, unknown>) => {
     setBusy(true);

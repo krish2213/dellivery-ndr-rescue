@@ -162,7 +162,7 @@ export const handBack = (db: Db, id: string) => change(db, id, async (tx, c) => 
 export const sendAsHuman = (db: Db, id: string, text: string) => change(db, id, async (tx, c) => {
   if (c.silenced) throw new OpsError("The customer opted out, so nobody may message them.");
   if (!c.bot_paused) throw new OpsError("Take over first, so the bot does not answer at the same time.");
-  await tx.query("INSERT INTO messages (conversation_id, sender, body, masked) VALUES ($1, 'ops', $2, $3)", [id, text, maskMessage(text).masked]);
+  await tx.query("INSERT INTO messages (conversation_id, sender, body, masked) VALUES ($1, 'ops', $2, $3)", [id, text, maskMessage(text, { keep: [text] }).masked]);
   await tx.query("UPDATE conversations SET updated_at = now() WHERE id = $1", [id]);
   await addTimeline(tx, { shipmentId: c.shipment_id, conversationId: id, type: "ops_message" });
 });

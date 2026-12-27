@@ -19,6 +19,7 @@ describe("takeover", () => {
     await takeOver(db, chat.id);
     await takeOver(db, chat.id);
     await sendAsHuman(db, chat.id, "Hello, this is Asha from the team.");
+    expect((await readCase(db, chat.id))!.messages.at(-1)).toMatchObject({ sender: "ops", text: "Hello, this is Asha from the team." });
     expect(await chat.say("yes")).toEqual([]);
     expect(chat.events()).toEqual([]);
     await handBack(db, chat.id);
