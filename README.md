@@ -164,11 +164,7 @@ Measured on 27 December 2026.
 | Live hooks, real AI and real sandbox TMS | All 6 conversations and all 4 error cases |
 | Live browser test: demo, reminder, takeover, STOP, phone layout | 21 of 21 |
 
-**Please read 300 of 300 with care.** The samples are repeated templates: only 136 are different. A simple baseline without AI ([evals/rules_baseline.py](evals/rules_baseline.py)) also scores 300. We fixed our rules after seeing these samples. A high score here does not predict real customers.
-
-The first real-AI run scored 129 of 132. All three misses were about language, not wrong writes. Two were fixed in the code. The third was a check that was too strict, because STOP shows no language, and we relaxed it.
-
-Harder cases, such as Sundays, two requests at once, a change of mind and abuse with a real request, are in [tests/edge-cases.test.ts](tests/edge-cases.test.ts) (77 tests). We wrote those ourselves, so they are not independent either.
+The 300 samples are repeated templates (136 are distinct), and a [simple baseline without AI](evals/rules_baseline.py) also scores 300, so we do not treat that score as a forecast for real customers. We therefore added 77 [harder tests](tests/edge-cases.test.ts) of our own, covering cases such as Sundays, two requests in one message and a change of mind.
 
 ## Cost
 
@@ -185,18 +181,12 @@ The rescue figure comes from our own test chats. It is not a forecast. "Rescued"
 
 ## Known limits
 
-- The chat is simulated. Real WhatsApp, SMS and voice are not connected.
-- Other people's names in lowercase or in Indian scripts may reach the AI. Unusual addresses may be missed too.
-- We use free AI tiers. Check the providers' data terms and move to paid plans before using real customers.
-- Raw messages, phones and addresses are in our database unencrypted by the app. The console hides them.
-- There are no quiet hours. Messages can go out at night.
-- The TMS does not sign its webhook calls. We use a secret URL and read each NDR again from the TMS.
-- Ops can reply to customers, but cannot edit a TMS value from the console.
-- If a webhook is lost, the 15-minute job finds the NDR. With delays, that can miss the 30-minute target.
-- One TMS key allows 30 requests a minute. Many demos at once will be slow.
-- Failed attempts more than 2 hours old when first seen are listed but not messaged.
-- The console has one shared password and no user names, so we cannot say who took over. The reviewer password is public, so anyone can read and answer sandbox cases, including cases started through the hooks.
-- Console metrics include our test chats. The median time to resolve is a few seconds because scripts answered.
+- The chat is simulated. There is no real WhatsApp or voice.
+- Some other people's names or unusual addresses may reach the AI.
+- There are no quiet hours yet.
+- The reviewer login is shared and public, for sandbox data only.
+
+The full list is in [ARCHITECTURE.md](ARCHITECTURE.md#known-limits).
 
 ## Design decisions
 

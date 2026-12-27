@@ -99,7 +99,7 @@ Each provider gets 6 seconds. An answer that does not match the schema is reject
 - Error logs hold no customer data.
 - Webhook calls are logged as field names only. We read the NDR again from the TMS, so a fake call cannot invent one.
 
-Masking is based on patterns, so it is not perfect. See the limits below.
+Masking is based on patterns, so it is not perfect. See [Known limits](#known-limits).
 
 ## Trade-offs
 
@@ -114,14 +114,29 @@ Masking is based on patterns, so it is not perfect. See the limits below.
 
 ## Known limits
 
-- Unusual names and addresses may pass the masking.
-- Raw customer text is stored unencrypted by the app. No deletion schedule exists.
-- The TMS webhook has no signature. We rely on a secret URL.
-- We do not know if a TMS write that returns a 5xx was saved. We assume it may have been.
-- The TMS docs show no "delivered" event, so we can only report "booked".
-- There are no quiet hours, alerts or user accounts.
+**Channel and scope**
+- The chat is simulated. Real WhatsApp, SMS and voice are not connected.
+- There are no quiet hours yet, so messages can go out at night.
+- Ops can reply to customers, but cannot edit a TMS value from the console.
+- Failed attempts more than 2 hours old when first seen are listed but not messaged.
 
-The README lists limits that users will notice.
+**Privacy and access**
+- Masking is based on patterns. Other people's names in lowercase or in Indian scripts, and unusual addresses, may reach the AI.
+- We use free AI tiers. Check the providers' data terms and move to paid plans before using real customers.
+- Raw messages, phones and addresses are stored in our database without extra encryption by the app. No deletion schedule exists.
+- The console has one shared password and no user accounts, so it does not record who took over. The reviewer password is public. Anyone can read and answer sandbox cases, including cases started through the hooks.
+
+**TMS**
+- The TMS does not sign its webhook calls. We use a secret URL and read each NDR again from the TMS.
+- If a webhook is lost, the 15-minute job finds the NDR. With delays, that can miss the 30-minute target.
+- One key allows 30 requests a minute, so many demos at once will be slow.
+- We do not know if a write that returns a 5xx was saved. We assume it may have been, and retry with the same key.
+- The TMS docs show no "delivered" event, so we can only report "booked".
+
+**Measurement**
+- Console metrics include our test chats. The median time to resolve is a few seconds because scripts answered.
+- Cost per rescue covers AI only.
+- There are no automatic alerts yet.
 
 ## At 100x volume
 
