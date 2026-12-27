@@ -1,12 +1,12 @@
 "use client";
-import { EyeOff, FileCheck2, Gavel, MessageSquare, UserRound, type LucideIcon } from "lucide-react";
+import { EyeOff, FileCheck2, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import type { AiCall, CaseDetail, Receipt, Write } from "@/lib/console";
-import { ACTIONS, describeEvent, intentList, REASONS, showDate, showDay, showDayTime, showIssue, showMasked, showTime, showTms, sourceName, WRITE_STATUS, type Stage } from "@/lib/view";
+import { ACTIONS, describeEvent, intentList, REASONS, showDate, showDay, showDayTime, showIssue, showMasked, showTime, showTms, sourceName, WRITE_STATUS } from "@/lib/view";
+import { STAGE_ICONS } from "../stage-icons";
 import { Badge, Empty, Row, Tabs, ToneIcon } from "../ui";
 
 type Tab = "timeline" | "receipt" | "ai";
-export const STAGE_ICONS: Record<Stage, LucideIcon> = { case: MessageSquare, understood: EyeOff, decided: Gavel, written: FileCheck2, ops: UserRound };
 
 export function Details({ detail }: { detail: CaseDetail }) {
   const [tab, setTab] = useState<Tab>("timeline");
@@ -92,7 +92,7 @@ function AiCard({ c }: { c: AiCall }) {
     <li className="rounded-card border border-line">
       <h3 className="flex flex-wrap justify-between gap-2 border-b border-line px-3 py-2 font-semibold">{cached ? `${sourceName(c.model)}, saved answer` : c.model}<time dateTime={c.at} className="text-xs font-normal text-muted tabular-nums">{showDayTime(c.at)}</time></h3>
       <div className="flex flex-col gap-2 px-3 py-2">
-        <p className="text-xs text-muted">Exactly what was sent</p>
+        <p className="text-xs text-muted">Sent with our fixed instructions</p>
         <pre className="whitespace-pre-wrap break-words rounded-card bg-background p-2 text-xs leading-5">{c.seen}</pre>
         <p className="text-xs text-muted">What it answered</p>
         {c.answer ? <pre className="whitespace-pre-wrap break-words rounded-card bg-background p-2 text-xs leading-5">{JSON.stringify(c.answer, null, 1)}</pre> : <p className="flex items-center gap-2 text-red"><ToneIcon tone="red" />{c.error ?? "No answer"}</p>}

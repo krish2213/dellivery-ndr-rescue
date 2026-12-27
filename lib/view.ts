@@ -83,6 +83,8 @@ export function showTms(action: unknown, tms: unknown): string {
   return t.status ?? "";
 }
 
+const ADDRESS_PARTS = { line1: "house and street", landmark: "landmark", city: "city", pincode: "pincode" };
+
 export type Stage = "case" | "understood" | "decided" | "written" | "ops";
 export type EventView = Label & { stage: Stage; note?: string };
 
@@ -98,7 +100,7 @@ export function describeEvent(type: string, detail: Record<string, unknown>): Ev
     case "reminder_sent": return { stage: "case", tone: "blue", label: "Reminder sent", note: detail.early ? "Skipped ahead by the demo button" : "The only one" };
     case "no_response": return { stage: "case", tone: "amber", label: "No reply: handed to ops" };
     case "understood": {
-      const facts = [intentList(detail.intents), detail.day && `day: ${showDay(detail.day)}`, detail.slot && `slot: ${detail.slot}`, Array.isArray(detail.address) && detail.address.length && `address parsed locally: ${detail.address.map((p) => (p === "line1" ? "house and street" : p)).join(", ")}`, detail.abusive && "abusive"];
+      const facts = [intentList(detail.intents), detail.day && `day: ${showDay(detail.day)}`, detail.slot && `slot: ${detail.slot}`, Array.isArray(detail.address) && detail.address.length && `address parsed locally: ${Object.entries(ADDRESS_PARTS).filter(([p]) => (detail.address as string[]).includes(p)).map(([, name]) => name).join(", ")}`, detail.abusive && "abusive"];
       return { stage: "understood", tone: "blue", label: "Understood", note: `${facts.filter(Boolean).join("; ")}. By ${sourceName(detail.source)}.` };
     }
     case "attempt_disputed": return { stage: "decided", tone: "amber", label: "Reported: customer says nobody came" };
