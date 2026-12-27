@@ -111,7 +111,7 @@ function dayOf(text: string, slot: Slot | null): DayRef | null {
 const date = (day: number, month: number | null): DayRef | null =>
   day >= 1 && day <= 31 && (month === null || (month >= 1 && month <= 12)) ? { kind: "date", day, month } : null;
 
-const HINGLISH = new Set("hai hain ho hoon nahi nahin kya kyun kyu kaise kab kaun mein main mera meri mujhe aap tum tumhara karo kar karna kardo do de dena bhej bhejo bhejna bhejdo chahiye kal parso shaam subah dopahar ghar pe par ko ka ki ke se aur bhi abhi haan han theek thik sahi acha accha ek yeh ye woh wo bhai bhaiya paisa paise lunga lenge wapas aao aana jao raha rahi tha thi baar baje baad batao galat pata aaj hi mat le loge toh kitna kitne log sirf bas agar".split(" "));
+const HINGLISH = new Set("hai hain ho hoon nahi nahin kya kyun kyu kaise kab kaun mein main mera meri mujhe aap tum tumhara karo kar karna kardo do de dena bhej bhejo bhejna bhejdo chahiye kal parso shaam subah dopahar ghar pe par ko ka ki ke se aur bhi abhi haan han theek thik sahi acha accha ek yeh ye woh wo bhai bhaiya paisa paise lunga lenge wapas aao aana jao raha rahi tha thi baar baje baad batao galat pata aaj hi mat le loge toh kitna kitne log sirf bas agar pehle phir jeeta kisne chalega milega".split(" "));
 const TANGLISH = new Set("naalai nalaikku naalaiku nalaiku marunaal kaalai kaalaila maalai maalaila madhiyam vaanga vanga anuppunga anuppu venum vendam venda illa illai irukku panna pannunga panren pannalama enna eppo naan enaku enakku unga ungal sari seri aama aamaa inga veetla veedu kudunga mudiyuma romba thevai varala yaarum yaar innaiku innikku podhum kondu".split(" "));
 const NEUTRAL = new Set("stop ok okay yes no hi hello hey upi sorry thanks please hmm num addr pin lmk phone name email cod".split(" "));
 

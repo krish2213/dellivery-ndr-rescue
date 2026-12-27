@@ -27,6 +27,17 @@ export type Understanding = {
 
 export type AddressParts = { line1?: string; landmark?: string; city?: string; pincode?: string };
 
+/** How a request was understood. Holds no names, phones or addresses. */
+export type Basis = {
+  messageId: string;
+  source: string;
+  intents: Intent[];
+  day: DayRef | null;
+  slot: Slot | null;
+  dateRule?: DateRule;
+};
+export type DateRule = { today: string; asked: string | null; booked: string; slot: Slot; slotFrom: "customer" | "earlier choice" | "default"; issue: string | null };
+
 /** Working memory of a conversation (conversations.draft). */
 export type Draft = {
   /** What a "yes" will write. */
@@ -40,6 +51,8 @@ export type Draft = {
   servedPincode?: string;
   /** A confirmed choice whose write is not proven yet. */
   unsettled?: string;
+  /** Where the pending question came from, for the Decision Receipt. */
+  basis?: Basis;
   unclear?: number;
   notOrdered?: boolean;
   disputed?: boolean;

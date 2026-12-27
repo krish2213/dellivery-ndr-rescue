@@ -141,7 +141,7 @@ async function sendOne(
   const applied = (s: TmsShipment | null) => isApplied(awb, row.action, row.payload, s);
   const context = { shipmentId, conversationId: row.conversation_id, decisionId: row.decision_id };
 
-  if (applied(before)) return { status: row.attempts > 0 ? "succeeded_reconciled" : "already_done" };
+  if (applied(before)) return { status: row.attempts > 0 ? "succeeded_reconciled" : "already_done", state: before };
   if (row.action !== "opt-out" && before.opted_out) return { status: "blocked", error: "OPTED_OUT" };
   if (row.action !== "opt-out" && before.status === "RTO_CONFIRMED") return { status: "blocked", error: "RTO_CONFIRMED" };
 
@@ -207,7 +207,7 @@ async function finish(db: Db, shipmentId: string, row: OutboxRow, result: Finish
     );
     if (!updated) return; // replaced meanwhile: keep that status
     const context = { shipmentId, conversationId: row.conversation_id, decisionId: row.decision_id };
-    await addTimeline(tx, { ...context, type: `write_${result.status}`, detail: { action: row.action, ...(result.error ? { error: result.error } : {}) } });
+    await addTimeline(tx, { ...context, type: `write_${result.status}`, detail: { action: row.action, ...(result.error ? { error: result.error } : {}), ...(result.state ? { tms: readBack(result.state) } : {}) } });
     if (result.status === "failed" || result.status === "blocked") {
       const cancelled = await tx.query<{ action: string }>(
         `UPDATE outbox SET status = 'cancelled', last_error = $2, finished_at = clock_timestamp()
@@ -229,6 +229,9 @@ async function finish(db: Db, shipmentId: string, row: OutboxRow, result: Finish
     }
   });
 }
+
+/** What the TMS showed, without the address. */
+const readBack = (s: TmsShipment) => ({ awb: s.awb, status: s.status, next_attempt: s.next_attempt ?? null, payment_mode: s.payment_mode ?? null, opted_out: s.opted_out === true });
 
 async function saveState(db: Pick<Db, "query">, shipmentId: string, s: TmsShipment) {
   await db.query(

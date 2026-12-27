@@ -11,13 +11,13 @@ import type { TmsClient } from "../tms/client.ts";
 import type { Action, ActionName } from "../writes/actions.ts";
 import { confirmAndWrite, getResult, MAX_RUNS, runShipment, type WriteResult } from "../writes/execute.ts";
 import { cityOfPincode, correctNumber, maskLine } from "./address.ts";
-import { lastDate, requestedDate, resolveDate } from "./dates.ts";
+import { istToday, lastDate, requestedDate, resolveDate } from "./dates.ts";
 import { isSafeReply } from "./guard.ts";
 import type { Llm } from "./llm.ts";
 import { maskMessage } from "./privacy.ts";
 import { hasRomanIndianWord, isExactStop, isPlainYes, isSmallTalk, isYesEmoji, languageOf, parseRules } from "./rules.ts";
 import { openerFor, openingLanguage, STRINGS, when } from "./templates.ts";
-import type { AddressParts, Draft, Intent, Language, Understanding } from "./types.ts";
+import type { AddressParts, DateRule, Draft, Intent, Language, Understanding } from "./types.ts";
 
 export type EngineDeps = {
   db: Db;
@@ -124,7 +124,7 @@ export async function openConversation(
       ...(returned ? [strings.alreadyReturned] : [...((event.attempt_no ?? 1) >= 2 ? [strings.secondTry] : []), strings.opener[opener]]),
       strings.stopHint,
     ].join(" ");
-    await tx.query("INSERT INTO messages (conversation_id, sender, body) VALUES ($1, 'bot', $2)", [conversationId, text]);
+    await tx.query("INSERT INTO messages (conversation_id, sender, body, masked) VALUES ($1, 'bot', $2, $2)", [conversationId, text]);
     if (!returned) {
       await tx.query("INSERT INTO reminders (conversation_id, due_at) VALUES ($1, $2::timestamptz + $3::int * interval '1 minute')",
         [conversationId, now.toISOString(), REMINDER_MINUTES]);
@@ -154,7 +154,7 @@ export async function sendReminder(db: Db, conversationId: string, now: Date, ea
        AND NOT EXISTS (SELECT 1 FROM messages WHERE conversation_id = $1 AND sender <> 'bot') RETURNING conversation_id`,
       [conversationId, now.toISOString(), early]);
     if (!mine) return null;
-    await tx.query("INSERT INTO messages (conversation_id, sender, body) VALUES ($1, 'bot', $2)", [conversationId, text]);
+    await tx.query("INSERT INTO messages (conversation_id, sender, body, masked) VALUES ($1, 'bot', $2, $2)", [conversationId, text]);
     await addTimeline(tx, { shipmentId: c.shipment_id, conversationId, type: "reminder_sent", detail: { early } });
     return text;
   });
@@ -182,15 +182,28 @@ export async function handleMessage(deps: EngineDeps, conversationId: string, te
     const c = await loadConversation(db, conversationId);
     const [message] = await db.query<{ id: string }>("INSERT INTO messages (conversation_id, sender, body) VALUES ($1, 'customer', $2) RETURNING id", [conversationId, text]);
     await db.query("UPDATE reminders SET status = 'cancelled' WHERE conversation_id = $1 AND status = 'scheduled'", [conversationId]);
-    if (c.opted_out || c.customer_out || c.bot_paused) return [];
+    if (c.opted_out || c.customer_out || c.bot_paused) {
+      await db.query("UPDATE messages SET masked = $2 WHERE id = $1", [message.id, maskMessage(text).masked]);
+      await db.query("UPDATE conversations SET updated_at = now() WHERE id = $1", [conversationId]);
+      return [];
+    }
 
     const turn = new Turn(deps, c, message.id, deadline, deps.now?.() ?? new Date());
     const replies = (await turn.run(text)).filter(Boolean);
     const body = replies.join(" ");
+    const { pending, awaiting } = c.draft;
     await db.tx(async (tx) => {
-      await tx.query("UPDATE conversations SET state = $2, language = $3, draft = $4::jsonb, attention_reason = $5, updated_at = now() WHERE id = $1",
+      const [saved] = await tx.query<{ bot_paused: boolean }>(
+        "UPDATE conversations SET state = $2, language = $3, draft = $4::jsonb, attention_reason = $5, updated_at = now() WHERE id = $1 RETURNING bot_paused",
         [conversationId, c.state, c.language, JSON.stringify(c.draft), turn.attention]);
-      if (body) await tx.query("INSERT INTO messages (conversation_id, sender, body) VALUES ($1, 'bot', $2)", [conversationId, body]);
+      // Someone took over while we were answering: a later "yes" belongs to them, not to our question.
+      if (saved.bot_paused) await tx.query("UPDATE conversations SET draft = draft - 'pending' - 'awaiting' WHERE id = $1", [conversationId]);
+      await tx.query("UPDATE messages SET masked = $2 WHERE id = $1", [message.id, turn.masked]);
+      if (body) await tx.query("INSERT INTO messages (conversation_id, sender, body, masked) VALUES ($1, 'bot', $2, $3)", [conversationId, body, turn.hide(body)]);
+      await addTimeline(tx, {
+        shipmentId: c.shipment_id, conversationId, type: "replied",
+        detail: { state: c.state, attention: turn.attention, awaiting, pending: pending?.map((a) => (a.action === "reattempt" ? { action: a.action, date: a.date, slot: a.slot } : { action: a.action })) },
+      });
     });
     return body ? [body] : [];
   } finally {
@@ -243,7 +256,7 @@ export async function announceSettled(deps: EngineDeps, where: "id" | "shipment_
         "UPDATE conversations SET draft = draft - 'unsettled', state = $2, attention_reason = $3, updated_at = now() WHERE id = $1 AND draft->>'unsettled' = $4 RETURNING id",
         [id, c.state, result.outcome === "confirmed" ? null : "write_failed", decision_id]);
       if (!mine || !text) return;
-      await tx.query("INSERT INTO messages (conversation_id, sender, body) VALUES ($1, 'bot', $2)", [id, text]);
+      await tx.query("INSERT INTO messages (conversation_id, sender, body, masked) VALUES ($1, 'bot', $2, $2)", [id, text]);
       sent++;
     });
   }
@@ -264,7 +277,11 @@ const isAction = <N extends ActionName>(name: N) => (a: Action): a is Extract<Ac
 
 class Turn {
   attention: string | null;
+  /** The customer's message as the console shows it. */
+  masked = "";
   private understanding: Understanding | null = null;
+  private dateRule: DateRule | undefined;
+  private readonly private: string[] = [];
   private readonly deps: EngineDeps;
   private readonly c: Conversation;
   private readonly messageId: string;
@@ -285,12 +302,28 @@ class Turn {
     return STRINGS[this.c.language];
   }
 
+  /** Hides address details in one of our own messages. */
+  hide(body: string): string {
+    const { address: current, draft } = this.c;
+    const actions = (draft.pending ?? []).filter(isAction("address"));
+    const parts = [...this.private, ...[current, draft.address, ...actions].flatMap((a) => [a?.line1, a?.line1 && maskLine(a.line1), a?.landmark])];
+    let text = body;
+    for (const part of parts.filter((p): p is string => Boolean(p && p.length > 2)).sort((a, b) => b.length - a.length)) text = text.replaceAll(part, "[hidden]");
+    return text.replace(/(?<!\d)\d{4,7}(?!\d)/g, "[hidden]").replace(/\[hidden\](?:[,\s]*\[hidden\])+/g, "[hidden]");
+  }
+
   async run(text: string): Promise<string[]> {
     const { c } = this;
     const { draft } = c;
-    if (isExactStop(text)) return this.optOut();
+    this.masked = text;
+    for (const action of (draft.pending ?? []).filter(isAction("address"))) this.private.push(action.line1, action.landmark ?? "");
+    if (isExactStop(text)) {
+      await this.event("understood", { source: "rules", intents: ["opt_out"], language: c.language });
+      return this.optOut();
+    }
     if ((isPlainYes(text) || isYesEmoji(text)) && draft.pending && !draft.awaiting) {
       this.setLanguage(languageOf(text));
+      await this.event("understood", { source: "rules", intents: ["confirm"], language: c.language });
       return this.write();
     }
 
@@ -301,6 +334,7 @@ class Turn {
       keep: [c.brand ?? "", ...c.items.map((i) => i.name ?? "")],
       expecting: isPlainYes(text) || this.looksLikeRequest(text) ? undefined : (draft.awaiting ?? offered),
     });
+    this.masked = masked;
     const rules = parseRules(text, masked);
     const ai = this.deps.llm
       ? await this.deps.llm({ masked, conversationId: c.id, messageId: this.messageId, context: this.facts() }).catch(() => null)
@@ -318,6 +352,7 @@ class Turn {
     }
     this.understanding = u;
     this.setLanguage(messageLanguage(text, masked, ai?.language ?? null));
+    await this.event("understood", { source: u.source, intents: u.intents, day: u.day, slot: u.slot, abusive: u.abusive, language: c.language, address: address ? Object.keys(address) : undefined });
     if (rules.explicitOptOut) return this.optOut();
     return this.decide(text, u, address);
   }
@@ -454,6 +489,10 @@ class Turn {
     const base = pending.find(isAction("reattempt")) ?? (c.status === "REATTEMPT_SCHEDULED" ? c.next_attempt : null);
     const asked = u.day ? requestedDate(u.day, this.now) : u.slot && base ? base.date : null;
     const { date, slot, issue } = resolveDate(asked, u.slot ?? base?.slot ?? null, this.now);
+    this.dateRule = {
+      today: istToday(this.now), asked, booked: date, slot, issue,
+      slotFrom: u.slot && slot === u.slot ? "customer" : base?.slot === slot ? "earlier choice" : "default",
+    };
     const note = c.draft.disputed ? "Customer request by chat. Customer says nobody came last time" : "Customer request by chat";
     return { action: { action: "reattempt", date, slot, note }, notes: issue ? [t.issue[issue](when(c.language, lastDate(this.now)))] : [] };
   }
@@ -526,6 +565,11 @@ class Turn {
     this.c.draft.pending = actions;
     this.c.draft.awaiting = undefined;
     this.c.draft.unclear = 0;
+    const u = this.understanding;
+    this.c.draft.basis = {
+      messageId: this.messageId, source: u?.source ?? "rules", intents: u?.intents ?? [], day: u?.day ?? null, slot: u?.slot ?? null,
+      dateRule: actions.some(isAction("reattempt")) ? (this.dateRule ?? this.c.draft.basis?.dateRule) : undefined,
+    };
     this.c.state = "confirming";
     return [...prefix, this.question()];
   }
@@ -567,11 +611,12 @@ class Turn {
     const actions = draft.pending!;
     const result = await confirmAndWrite(this.deps.db, await this.deps.clientFor(c.account_id), {
       shipmentId: c.shipment_id, conversationId: c.id, messageId: this.messageId, actions,
-      evidence: { understoodBy: this.understanding?.source ?? "plain yes", readBack: actions.map((a) => a.action) },
+      evidence: { ...draft.basis, confirmedBy: this.understanding?.source ?? "plain yes" },
     }, this.writeBudget());
 
     draft.pending = undefined;
     draft.awaiting = undefined;
+    draft.basis = undefined;
     draft.unclear = 0;
     const fresh = await loadConversation(this.deps.db, c.id);
     Object.assign(c, { status: fresh.status, next_attempt: fresh.next_attempt, address: fresh.address, payment_mode: fresh.payment_mode });
@@ -645,7 +690,7 @@ class Turn {
     c.state = "opted_out";
     // Our own opt-out is saved first and holds even if the TMS does not answer; the sweep finishes the TMS write.
     const result = await confirmAndWrite(this.deps.db, await this.deps.clientFor(c.account_id), {
-      shipmentId: c.shipment_id, conversationId: c.id, messageId: this.messageId, actions: [{ action: "opt-out" }], evidence: { rule: "opt-out" },
+      shipmentId: c.shipment_id, conversationId: c.id, messageId: this.messageId, actions: [{ action: "opt-out" }], evidence: { messageId: this.messageId, source: "rules", intents: ["opt_out"] },
     }, this.writeBudget());
     this.attention = result.outcome === "confirmed" ? null : "write_unknown";
     return [this.t.optedOut];
@@ -669,8 +714,8 @@ class Turn {
     return [text];
   }
 
-  private event(type: string) {
-    return addTimeline(this.deps.db, { shipmentId: this.c.shipment_id, conversationId: this.c.id, type });
+  private event(type: string, detail?: Record<string, unknown>) {
+    return addTimeline(this.deps.db, { shipmentId: this.c.shipment_id, conversationId: this.c.id, type, detail });
   }
 }
 
@@ -680,6 +725,7 @@ export function messageLanguage(text: string, masked: string, ai: Language | nul
   if (local === null) return null;
   if (/\p{Script=Tamil}/u.test(text)) return "ta";
   if (/\p{Script=Devanagari}/u.test(text)) return "hi";
-  if (!ai || !hasRomanIndianWord(masked)) return local;
+  // The AI may refine Hinglish against Tanglish, but not turn clear Hindi or Tamil words into English, or the reverse.
+  if (!ai || ai === "en" || !hasRomanIndianWord(masked)) return local;
   return ai === "hi" ? "hinglish" : ai === "ta" ? "tanglish" : ai;
 }

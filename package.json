@@ -18,6 +18,7 @@
     "webhook:register": "node --env-file=.env.local --experimental-strip-types --no-warnings scripts/register-webhook.ts"
   },
   "dependencies": {
+    "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "pg": "^8.23.1",
     "react": "19.3.1",

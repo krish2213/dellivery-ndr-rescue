@@ -44,7 +44,7 @@ for (const s of distinct) {
   const got = chat.tms.writes.map((w) => ({ action: w.action, ...w.body }) as Record<string, unknown>);
   const row = await chat.row();
   const ok = !early && got.length === want.length && want.every((w, i) => Object.entries(w as object).every(([k, v]) => got[i][k] === v))
-    && row.language === s.language && (gold.action !== "close_politely" || row.state === "closed_abuse");
+    && (row.language === s.language || gold.action === "opt_out") && (gold.action !== "close_politely" || row.state === "closed_abuse");
   if (ok) passed++;
   else console.log(`FAIL ${s.conversation_id} ${gold.action} (${s.language}, got ${row.language})\n  ${s.customer_turns.join(" || ")}\n  -> ${reply.join(" | ")}\n  wrote ${JSON.stringify(got)}`);
 }

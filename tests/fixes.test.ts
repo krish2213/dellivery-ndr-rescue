@@ -118,3 +118,33 @@ describe("AI and opt-out", () => {
     expect(chat.events()).toEqual(["CUSTOMER_OPTED_OUT"]);
   });
 });
+
+describe("language when the AI is wrong", () => {
+  it.each(["Aaj match kaun jeeta?", "Pehle refund do phir lunga"])("clear Hinglish is not answered in English: %s", async (text) => {
+    const chat = await openChat(db, { llm: ai({ language: "en", intents: ["off_topic"] }) });
+    await chat.say(text);
+    expect((await chat.row()).language).toBe("hinglish");
+  });
+});
+
+describe("what the console may show", () => {
+  it("hides the address in the customer's message and in our read-back", async () => {
+    const chat = await openChat(db, issue);
+    await chat.say("Flat 302 Shanti Apartments Sector 21 near SBI ATM Mumbai 400021");
+    await chat.say("yes");
+    const shown = (await db.query<{ masked: string }>("SELECT masked FROM messages WHERE conversation_id = $1 ORDER BY created_at", [chat.id])).map((m) => m.masked);
+    expect(shown.every(Boolean)).toBe(true);
+    expect(shown.join(" ")).not.toMatch(/Shanti|302|SBI|400021/);
+    const events = JSON.stringify(await db.query("SELECT detail FROM timeline_events WHERE conversation_id = $1", [chat.id]));
+    expect(events).not.toMatch(/Shanti|302|SBI|400021/);
+  });
+  it("keeps the request, the date rule and the TMS read-back for the receipt", async () => {
+    const chat = await openChat(db);
+    await chat.say("tomorrow evening");
+    await chat.say("yes");
+    const [decision] = await db.query<{ evidence: Record<string, unknown> }>("SELECT evidence FROM decisions WHERE conversation_id = $1", [chat.id]);
+    expect(decision.evidence).toMatchObject({ source: "rules", slot: "evening", dateRule: { today: "2026-12-29", booked: "2026-12-30", slotFrom: "customer" } });
+    const [written] = await db.query<{ detail: unknown }>("SELECT detail FROM timeline_events WHERE conversation_id = $1 AND type = 'write_succeeded'", [chat.id]);
+    expect(written.detail).toMatchObject({ action: "reattempt", tms: { awb: chat.awb, status: "REATTEMPT_SCHEDULED", next_attempt: { date: "2026-12-30", slot: "evening" } } });
+  });
+});
